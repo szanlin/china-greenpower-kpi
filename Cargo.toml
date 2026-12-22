@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = ["viewer"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+
+[workspace.dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
+anyhow = "1"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

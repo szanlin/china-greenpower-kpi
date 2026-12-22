@@ -1,0 +1,510 @@
+//! 指标详情：右上核心区（标题 + 阈值签名面板 + 元信息条）与下方明细区
+//! （考核方式 / 免考条件 / 引用来源）；省份地图卡片由 `province.rs` 提供在左上。
+//!
+//! 视觉约定（见 specs.md §9）：
+//! - 全卡只有阈值面板一处强视觉；其余为克制的标签 + 正文。
+//! - 阈值面板左侧 4px 靛蓝竖条 + 浅灰底，阈值本身用红色大号字（22px）。
+//! - 类型尺度（未缩放基准，随设置字号按 `font_size / 16` 缩放）：
+//!   标题 22 / 阈值 22 / 小标题 12 / 正文 13 / 注释 11。
+
+use gpui_kit::component::{
+    Icon, IconName, Sizable as _, h_flex, v_flex,
+    link::Link,
+    tag::Tag,
+    theme::Theme,
+};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    AnyElement, Font, FontWeight, Hsla, Pixels, SharedString, StyledText, TextRun, div, px, rgb,
+};
+
+use crate::html::{self, Line, MethodLine};
+use crate::model::{Metric, Store};
+
+const TITLE: f32 = 22.;
+const THRESHOLD: f32 = 22.;
+const BODY: f32 = 13.;
+const LABEL: f32 = 12.;
+const NOTE: f32 = 11.;
+
+/// 按主题基础字号缩放显式文字尺寸（基准 16px）。
+fn scale(theme: &Theme, base: f32) -> Pixels {
+    px(base * theme.font_size.as_f32() / 16.0)
+}
+
+/// 考核值强调色（与原始 HTML 的 `#c52c32` 一致）。
+fn threshold_color() -> Hsla {
+    rgb(0xc52c32).into()
+}
+
+/// 指标核心区：标题行 + 阈值签名面板 + 三列元信息（右上栏）。
+pub fn detail_core(
+    metric: &Metric,
+    region_name: &str,
+    scene_label: &str,
+    theme: &Theme,
+) -> AnyElement {
+    let mut card = v_flex().w_full().min_w_0().gap_5();
+
+    // 1. 标题行
+    card = card.child(
+        h_flex()
+            .items_center()
+            .gap_3()
+            .flex_wrap()
+            .child(
+                Tag::primary()
+                    .small()
+                    .text_size(scale(theme, NOTE))
+                    .child(format!("指标 {}", metric.idx + 1)),
+            )
+            .child(
+                div()
+                    .text_size(scale(theme, TITLE))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.foreground)
+                    .child(metric.title.clone()),
+            )
+            .child(
+                div()
+                    .text_size(scale(theme, LABEL))
+                    .text_color(theme.muted_foreground)
+                    .child(format!("{region_name} · {scene_label}")),
+            ),
+    );
+
+    // 2. 阈值签名面板
+    card = card.child(threshold_panel(metric.value_html.as_deref(), theme));
+
+    // 3. 元信息条
+    card = card.child(meta_strip(metric, theme));
+
+    card.into_any_element()
+}
+
+/// 指标明细区：考核方式 + 免考条件 + 引用来源（下方换行整行展示）。
+pub fn detail_extras(
+    metric: &Metric,
+    region_id: &str,
+    region_sort_order: i64,
+    store: &Store,
+    theme: &Theme,
+) -> AnyElement {
+    let mut card = v_flex().w_full().min_w_0().gap_5();
+
+    // 4. 考核方式
+    if let Some(html) = metric.method_html.as_deref().filter(|s| !s.trim().is_empty()) {
+        let lines = html::parse_method(html);
+        if !lines.is_empty() {
+            let mut block = v_flex()
+                .gap_2()
+                .child(icon_section_label(IconName::FileText, "考核方式", theme));
+            for line in &lines {
+                block = block.child(method_line(line, theme));
+            }
+            card = card.child(block);
+        }
+    }
+
+    // 5. 免考条件
+    if let Some(html) = metric
+        .exempt_html
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
+        let lines = html::plain_lines(html);
+        if !lines.is_empty() {
+            let mut block = v_flex()
+                .gap_2()
+                .child(icon_section_label(IconName::Ban, "免考条件", theme));
+            for line in &lines {
+                block = block.child(
+                    h_flex()
+                        .items_start()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_size(scale(theme, BODY))
+                                .text_color(theme.muted_foreground)
+                                .child("•"),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_size(scale(theme, BODY))
+                                .text_color(theme.foreground)
+                                .child(line.clone()),
+                        ),
+                );
+            }
+            card = card.child(block);
+        }
+    }
+
+    // 6. 引用来源（文档名 + 页码 + 官方链接）
+    card = card.child(sources_block(metric, region_id, region_sort_order, store, theme));
+
+    card.into_any_element()
+}
+
+fn section_label(text: &str, theme: &Theme) -> AnyElement {
+    div()
+        .text_size(scale(theme, LABEL))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(theme.muted_foreground)
+        .child(text.to_string())
+        .into_any_element()
+}
+
+/// 带图标的小标题（12px semibold muted）；`value_line` 的冒号子标题仍用无图标的
+/// [`section_label`]。
+fn icon_section_label(icon: IconName, text: &str, theme: &Theme) -> AnyElement {
+    h_flex()
+        .items_center()
+        .gap_1p5()
+        .child(
+            Icon::new(icon)
+                .xsmall()
+                .text_color(theme.muted_foreground),
+        )
+        .child(
+            div()
+                .text_size(scale(theme, LABEL))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme.muted_foreground)
+                .child(text.to_string()),
+        )
+        .into_any_element()
+}
+
+/// 阈值面板：唯一强视觉区域。空行转为节间距。
+fn threshold_panel(html: Option<&str>, theme: &Theme) -> AnyElement {
+    let lines = html::parse_value(html.unwrap_or(""));
+    let mut panel = v_flex()
+        .gap_2()
+        .p_4()
+        .rounded_md()
+        .bg(theme.muted)
+        .border_l_4()
+        .border_color(theme.primary);
+
+    if lines.is_empty() {
+        panel = panel.child(
+            div()
+                .text_size(scale(theme, BODY))
+                .text_color(theme.muted_foreground)
+                .child("未明确"),
+        );
+        return panel.into_any_element();
+    }
+
+    for line in &lines {
+        if line.is_empty() {
+            panel = panel.child(div().h(px(6.)));
+            continue;
+        }
+        panel = panel.child(value_line(line, theme));
+    }
+
+    panel.into_any_element()
+}
+
+fn ends_with_colon(text: &str) -> bool {
+    text.trim_end().ends_with(['：', ':'])
+}
+
+fn value_line(line: &Line, theme: &Theme) -> AnyElement {
+    let has_hot = line.iter().any(|r| r.hot);
+    if !has_hot {
+        // 单段纯文本行：小标题 / 加粗提示 / 普通说明。
+        if line.len() == 1 {
+            let run = &line[0];
+            let text = run.text.trim();
+            if ends_with_colon(text) {
+                return section_label(text, theme).into_any_element();
+            }
+            return if run.bold {
+                div()
+                    .text_size(scale(theme, BODY))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.foreground)
+                    .child(text.to_string())
+                    .into_any_element()
+            } else {
+                div()
+                    .text_size(scale(theme, BODY))
+                    .text_color(theme.muted_foreground)
+                    .child(text.to_string())
+                    .into_any_element()
+            };
+        }
+        // 多段但无阈值：统一按正文拼装（保留加粗）。
+        return plain_runs_line(line, theme).into_any_element();
+    }
+
+    let mut row = h_flex().items_baseline().flex_wrap().gap_1p5();
+    for run in line {
+        let text = run.text.trim();
+        if text.is_empty() {
+            continue;
+        }
+        if run.hot {
+            row = row.child(threshold_text(text, theme));
+        } else if run.bold && !run.label {
+            // 非阈值但加粗（如指标 38 的 ±20%）：保留强调，但明显弱于红色阈值。
+            row = row.child(
+                div()
+                    .text_size(scale(theme, 16.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.foreground)
+                    .child(text.to_string()),
+            );
+        } else {
+            row = row.child(
+                div()
+                    .text_size(scale(theme, BODY))
+                    .text_color(theme.muted_foreground)
+                    .child(text.to_string()),
+            );
+        }
+    }
+    row.into_any_element()
+}
+
+fn threshold_text(text: &str, theme: &Theme) -> AnyElement {
+    div()
+        .text_size(scale(theme, THRESHOLD))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(threshold_color())
+        .child(text.to_string())
+        .into_any_element()
+}
+
+/// 同一字号下混合粗细/颜色（无阈值行）。
+fn plain_runs_line(line: &Line, theme: &Theme) -> AnyElement {
+    let mut text = String::new();
+    let mut runs = Vec::new();
+    for run in line {
+        text.push_str(&run.text);
+        runs.push(TextRun {
+            len: run.text.len(),
+            font: Font {
+                family: theme.font_family.clone(),
+                weight: if run.bold {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::NORMAL
+                },
+                ..Default::default()
+            },
+            color: if run.bold {
+                theme.foreground
+            } else {
+                theme.muted_foreground
+            },
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        });
+    }
+    div()
+        .text_size(scale(theme, BODY))
+        .child(StyledText::new(SharedString::from(text)).with_runs(runs))
+        .into_any_element()
+}
+
+/// 三列元信息：考核范围 / 采集分辨率 / 上报要求。
+fn meta_strip(metric: &Metric, theme: &Theme) -> AnyElement {
+    let range = plain_block(metric.range_html.as_deref(), theme);
+    let resolution = resolution_block(metric.resolution.as_deref(), theme);
+    let report = plain_block(metric.report.as_deref(), theme);
+
+    let column = |label: &str, value: AnyElement, theme: &Theme| {
+        v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_1()
+            .child(
+                div()
+                    .text_size(scale(theme, LABEL))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.muted_foreground)
+                    .child(label.to_string()),
+            )
+            .child(value)
+    };
+
+    div()
+        .pt_3()
+        .border_t_1()
+        .border_color(theme.border)
+        .child(
+            h_flex()
+                .items_start()
+                .gap_6()
+                .child(column("考核范围", range, theme))
+                .child(column("采集分辨率", resolution, theme))
+                .child(column("上报要求", report, theme)),
+        )
+        .into_any_element()
+}
+
+fn plain_block(html: Option<&str>, theme: &Theme) -> AnyElement {
+    let lines = html::plain_lines(html.unwrap_or(""));
+    if lines.is_empty() {
+        return muted_value("—", theme);
+    }
+    let mut col = v_flex().gap_1();
+    for line in lines {
+        col = col.child(
+            div()
+                .text_size(scale(theme, BODY))
+                .text_color(theme.foreground)
+                .child(line),
+        );
+    }
+    col.into_any_element()
+}
+
+fn resolution_block(value: Option<&str>, theme: &Theme) -> AnyElement {
+    let text = value.map(str::trim).unwrap_or("");
+    if text.is_empty() {
+        return muted_value("—", theme);
+    }
+    if text.contains("未明确") {
+        return muted_value(text, theme);
+    }
+    div()
+        .text_size(scale(theme, BODY))
+        .text_color(theme.foreground)
+        .child(text.to_string())
+        .into_any_element()
+}
+
+fn muted_value(text: &str, theme: &Theme) -> AnyElement {
+    div()
+        .text_size(scale(theme, BODY))
+        .text_color(theme.muted_foreground)
+        .child(text.to_string())
+        .into_any_element()
+}
+
+/// 考核方式一行：数字/序号用等宽加粗，其余正文；同字号下用 TextRun 拼接。
+fn method_line(line: &MethodLine, theme: &Theme) -> AnyElement {
+    let mut text = String::new();
+    let mut runs = Vec::new();
+    for run in line {
+        text.push_str(&run.text);
+        runs.push(TextRun {
+            len: run.text.len(),
+            font: Font {
+                family: if run.number {
+                    theme.mono_font_family.clone()
+                } else {
+                    theme.font_family.clone()
+                },
+                weight: if run.number || run.bold {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::NORMAL
+                },
+                ..Default::default()
+            },
+            color: theme.foreground,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        });
+    }
+    div()
+        .text_size(scale(theme, BODY))
+        .child(StyledText::new(SharedString::from(text)).with_runs(runs))
+        .into_any_element()
+}
+
+/// 引用来源：每页一条（文档名 + 页码），其下是该区域的官方文件链接。
+fn sources_block(
+    metric: &Metric,
+    region_id: &str,
+    region_sort_order: i64,
+    store: &Store,
+    theme: &Theme,
+) -> AnyElement {
+    let sources = store.metric_sources(metric.id).unwrap_or_default();
+    let links = store.source_links(region_sort_order).unwrap_or_default();
+
+    let mut block = v_flex()
+        .gap_2()
+        .pt_3()
+        .border_t_1()
+        .border_color(theme.border)
+        .child(icon_section_label(IconName::BookOpen, "引用来源", theme));
+
+    if sources.is_empty() {
+        block = block.child(muted_value("无关联原文页", theme));
+    } else {
+        for (i, src) in sources.iter().enumerate() {
+            let name = if src.doc_name.trim().is_empty() {
+                src.doc_id.clone()
+            } else {
+                src.doc_name.clone()
+            };
+            block = block.child(
+                h_flex()
+                    .id(SharedString::from(format!("src-{region_id}-{}-{i}", metric.id)))
+                    .items_center()
+                    .flex_wrap()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_size(scale(theme, BODY))
+                            .text_color(theme.foreground)
+                            .child(name),
+                    )
+                    .child(
+                        Tag::secondary()
+                            .small()
+                            .text_size(scale(theme, NOTE))
+                            .child(format!("第 {} 页", src.page + 1)),
+                    ),
+            );
+        }
+    }
+
+    if !links.is_empty() {
+        block = block.child(
+            h_flex()
+                .items_center()
+                .gap_1p5()
+                .pt_1()
+                .child(
+                    Icon::new(IconName::ExternalLink)
+                        .xsmall()
+                        .text_color(theme.muted_foreground),
+                )
+                .child(
+                    div()
+                        .text_size(scale(theme, LABEL))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme.muted_foreground)
+                        .child("官方文件"),
+                ),
+        );
+        for (i, link) in links.iter().enumerate() {
+            let label = if link.label.trim().is_empty() {
+                link.url.clone()
+            } else {
+                link.label.clone()
+            };
+            block = block.child(
+                Link::new(SharedString::from(format!("src-link-{region_id}-{i}")))
+                    .href(SharedString::from(link.url.clone()))
+                    .text_size(scale(theme, BODY))
+                    .child(label),
+            );
+        }
+    }
+
+    block.into_any_element()
+}

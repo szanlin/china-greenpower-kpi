@@ -1,0 +1,750 @@
+//! 省份地图资产（`assets/provinces.bin`）解码、区域适用省份解析与信息图卡片。
+//!
+//! 地图来自仓库根 `geo_province.geojson` 的离线简化：34 个省级行政区
+//! MultiPolygon 按 0.0125°（1/80°）量化、Douglas–Peucker 简化；主图保留
+//! 面积 ≥0.0005°² 且大部分位于 17.5°N 以北的 139 个多边形，南海诸岛
+//! 259 个低纬多边形与 21 条南海界线单独保存在 inset 数据中。
+//! 二进制布局（小端）见 `decode()`。
+
+use gpui_kit::component::{h_flex, v_flex, theme::Theme};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    AnyElement, Bounds, ContentMask, FontWeight, Hsla, Path, PathBuilder, Pixels, Window, canvas,
+    div, fill, hsla, point, px, size,
+};
+
+use crate::model::Region;
+
+/// 资产生成时使用的量化步长（1/80°）。
+const QUANT: f32 = 0.0125;
+/// 资产生成时东经减去的偏移（5000 × 0.0125° = 62.5°E）。
+/// 存储值为 `round(lon / QUANT) - ORIGIN_X_Q`；纬度直接存 `round(lat / QUANT)`。
+const ORIGIN_X_Q: f32 = 5000.0;
+
+/// 主图经纬度窗口：覆盖大陆、海南、台湾及近海。
+const MAIN_BOUNDS: (f32, f32, f32, f32) = (73.0, 17.5, 136.0, 54.0);
+/// 南海 inset 经纬度窗口。
+const SOUTH_BOUNDS: (f32, f32, f32, f32) = (106.0, 2.5, 123.5, 24.0);
+
+/// 34 个省级行政区全称（与 `geo_province.geojson` 的 `name` 字段一致）。
+const PROVINCE_NAMES: [&str; 34] = [
+    "河南省", "浙江省", "海南省", "台湾省", "甘肃省", "湖北省", "天津市", "内蒙古自治区",
+    "广西壮族自治区", "江苏省", "山东省", "北京市", "西藏自治区", "青海省", "重庆市",
+    "澳门特别行政区", "吉林省", "福建省", "广东省", "上海市", "江西省", "香港特别行政区",
+    "黑龙江省", "山西省", "云南省", "四川省", "安徽省", "宁夏回族自治区", "辽宁省", "湖南省",
+    "陕西省", "河北省", "新疆维吾尔自治区", "贵州省",
+];
+
+#[derive(Clone, Debug)]
+pub struct Ring {
+    /// 存储量化坐标：东经为 `lon/QUANT - 5000`，北纬为 `lat/QUANT`。
+    pub points: Vec<(i16, i16)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Polygon {
+    /// 第一个 ring 为外环，其余为洞（EvenOdd 填充）。
+    pub rings: Vec<Ring>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Province {
+    pub name: String,
+    pub main: Vec<Polygon>,
+    pub south: Vec<Polygon>,
+}
+
+#[derive(Clone, Debug)]
+pub struct BorderLine {
+    pub points: Vec<(i16, i16)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct MapData {
+    pub provinces: Vec<Province>,
+    pub borders: Vec<BorderLine>,
+}
+
+/// 解析 `region.applicability` 为省份 feature 全称列表（保持原顺序、去重）。
+///
+/// 兼容 `内蒙古自治区（蒙西）`、`内蒙古自治区（蒙东）`、`内蒙古自治区蒙西电网范围`
+/// 等带括号/限定语写法，统一映射到 `内蒙古自治区`。
+pub fn applicable_provinces(applicability: Option<&str>) -> Vec<&'static str> {
+    let Some(raw) = applicability else {
+        return Vec::new();
+    };
+    let mut out: Vec<&'static str> = Vec::new();
+    for token in raw.split(['、', ',', '，', ';', '；']) {
+        let token = token.trim();
+        if token.is_empty() {
+            continue;
+        }
+        let matched = PROVINCE_NAMES
+            .iter()
+            .copied()
+            .find(|full| token == *full || token.starts_with(*full));
+        if let Some(name) = matched {
+            if !out.contains(&name) {
+                out.push(name);
+            }
+        }
+    }
+    out
+}
+
+/// 从 `applicability` 拆成显示用标签（保留数据库原始短语，如 内蒙古（蒙西））。
+pub fn applicability_labels(applicability: Option<&str>) -> Vec<String> {
+    let Some(raw) = applicability else {
+        return Vec::new();
+    };
+    raw.split(['、', ',', '，', ';', '；'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
+// 二进制解码
+// ---------------------------------------------------------------------------
+
+struct Reader<'a> {
+    data: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Self { data, pos: 0 }
+    }
+
+    fn u16(&mut self) -> Option<u16> {
+        let v = u16::from_le_bytes(self.data.get(self.pos..self.pos + 2)?.try_into().ok()?);
+        self.pos += 2;
+        Some(v)
+    }
+
+    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+        let slice = self.data.get(self.pos..self.pos + n)?;
+        self.pos += n;
+        Some(slice)
+    }
+
+    fn string(&mut self) -> Option<String> {
+        let len = self.u16()? as usize;
+        let bytes = self.take(len)?;
+        std::str::from_utf8(bytes).ok().map(str::to_string)
+    }
+
+    fn polygon(&mut self) -> Option<Polygon> {
+        let ring_count = self.u16()? as usize;
+        let mut rings = Vec::with_capacity(ring_count);
+        for _ in 0..ring_count {
+            let point_count = self.u16()? as usize;
+            let mut points = Vec::with_capacity(point_count);
+            for _ in 0..point_count {
+                let x = self.u16()? as i16;
+                let y = self.u16()? as i16;
+                points.push((x, y));
+            }
+            rings.push(Ring { points });
+        }
+        Some(Polygon { rings })
+    }
+}
+
+pub fn decode(bytes: &[u8]) -> Option<MapData> {
+    let mut r = Reader::new(bytes);
+    if r.take(4)? != b"WSPM" || r.u16()? != 1 {
+        return None;
+    }
+    let name_count = r.u16()? as usize;
+    let mut names = Vec::with_capacity(name_count);
+    for _ in 0..name_count {
+        names.push(r.string()?);
+    }
+    let _main_region_count = r.u16()? as usize;
+    let _south_region_count = r.u16()? as usize;
+    let mut entries = Vec::with_capacity(name_count);
+    for _ in 0..name_count {
+        let name_index = r.u16()? as usize;
+        let main_count = r.u16()? as usize;
+        let south_count = r.u16()? as usize;
+        entries.push((name_index, main_count, south_count));
+    }
+    if entries.len() != name_count || names.len() != name_count {
+        return None;
+    }
+
+    // 文件布局：先按 entry 顺序保存全部主图 polys，再保存全部南海 inset polys。
+    let mut main_lists: Vec<Vec<Polygon>> = Vec::with_capacity(name_count);
+    for &(_, main_count, _) in &entries {
+        let mut polys = Vec::with_capacity(main_count);
+        for _ in 0..main_count {
+            polys.push(r.polygon()?);
+        }
+        main_lists.push(polys);
+    }
+    let mut south_lists: Vec<Vec<Polygon>> = Vec::with_capacity(name_count);
+    for &(_, _, south_count) in &entries {
+        let mut polys = Vec::with_capacity(south_count);
+        for _ in 0..south_count {
+            polys.push(r.polygon()?);
+        }
+        south_lists.push(polys);
+    }
+
+    let mut provinces = Vec::with_capacity(name_count);
+    for (i, &(name_index, _, _)) in entries.iter().enumerate() {
+        let name = names.get(name_index)?.clone();
+        provinces.push(Province {
+            name,
+            main: std::mem::take(&mut main_lists[i]),
+            south: std::mem::take(&mut south_lists[i]),
+        });
+    }
+
+    let border_count = r.u16()? as usize;
+    let mut borders = Vec::with_capacity(border_count);
+    for _ in 0..border_count {
+        let point_count = r.u16()? as usize;
+        let mut points = Vec::with_capacity(point_count);
+        for _ in 0..point_count {
+            let x = r.u16()? as i16;
+            let y = r.u16()? as i16;
+            points.push((x, y));
+        }
+        borders.push(BorderLine { points });
+    }
+    Some(MapData { provinces, borders })
+}
+
+/// 内嵌于二进制的省份地图（约 36 KB，替代 1.7 MB 原始 GeoJSON）。
+pub fn embedded() -> Option<MapData> {
+    decode(include_bytes!("../assets/provinces.bin"))
+}
+
+// ---------------------------------------------------------------------------
+// 投影
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+struct Projection {
+    /// 地理窗口内每度对应的像素数（等经纬投影，按宽度/高度取小者）。
+    scale: f32,
+    origin_x: f32,
+    origin_y: f32,
+}
+
+impl Projection {
+    fn new(bounds: (f32, f32, f32, f32), viewport: Bounds<Pixels>) -> Self {
+        let (min_x, min_y, max_x, max_y) = bounds;
+        let span_x = (max_x - min_x).max(0.001);
+        let span_y = (max_y - min_y).max(0.001);
+        let w = viewport.size.width.as_f32();
+        let h = viewport.size.height.as_f32();
+        let scale = (w / span_x).min(h / span_y);
+        // 地理窗口在视口内居中。
+        let used_w = span_x * scale;
+        let used_h = span_y * scale;
+        let origin_x = viewport.origin.x.as_f32() + (w - used_w) * 0.5 - min_x * scale;
+        let origin_y = viewport.origin.y.as_f32() + (h - used_h) * 0.5 + max_y * scale;
+        Self {
+            scale,
+            origin_x,
+            origin_y,
+        }
+    }
+
+    fn project(&self, q: (i16, i16)) -> (f32, f32) {
+        let lon = (q.0 as f32 + ORIGIN_X_Q) * QUANT;
+        let lat = q.1 as f32 * QUANT;
+        let x = self.origin_x + lon * self.scale;
+        let y = self.origin_y - lat * self.scale;
+        (x, y)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 地图绘制
+// ---------------------------------------------------------------------------
+
+fn build_polygons(projection: Projection, polygons: &[Polygon]) -> Vec<Path> {
+    let mut paths = Vec::with_capacity(polygons.len());
+    for polygon in polygons {
+        let mut builder = PathBuilder::fill();
+        for ring in &polygon.rings {
+            if ring.points.is_empty() {
+                continue;
+            }
+            for (i, &p) in ring.points.iter().enumerate() {
+                let (x, y) = projection.project(p);
+                if i == 0 {
+                    builder.move_to(point(px(x), px(y)));
+                } else {
+                    builder.line_to(point(px(x), px(y)));
+                }
+            }
+            builder.close();
+        }
+        if let Ok(path) = builder.build() {
+            paths.push(path);
+        }
+    }
+    paths
+}
+
+fn build_borders(projection: Projection, borders: &[BorderLine]) -> Vec<Path> {
+    let mut paths = Vec::with_capacity(borders.len());
+    for line in borders {
+        if line.points.len() < 2 {
+            continue;
+        }
+        // 南海九段线按 inset 缩放后的线宽约 1px。
+        let mut builder = PathBuilder::stroke(px((projection.scale * 0.09).clamp(0.55, 1.2)));
+        for (i, &p) in line.points.iter().enumerate() {
+            let (x, y) = projection.project(p);
+            if i == 0 {
+                builder.move_to(point(px(x), px(y)));
+            } else {
+                builder.line_to(point(px(x), px(y)));
+            }
+        }
+        if let Ok(path) = builder.build() {
+            paths.push(path);
+        }
+    }
+    paths
+}
+
+fn paint_map(
+    bounds: Bounds<Pixels>,
+    data: &MapData,
+    selected: &[&'static str],
+    energy: &'static str,
+    theme: &Theme,
+    window: &mut Window,
+) {
+    if bounds.size.width.as_f32() <= 1.0 || bounds.size.height.as_f32() <= 1.0 {
+        return;
+    }
+
+    let inset_w = (bounds.size.width.as_f32() * 0.20).clamp(76.0, 112.0);
+    let inset_h = inset_w * 0.92;
+    let inset_bounds = Bounds {
+        origin: point(
+            px(bounds.origin.x.as_f32() + bounds.size.width.as_f32() - inset_w - 8.0),
+            px(bounds.origin.y.as_f32() + bounds.size.height.as_f32() - inset_h - 8.0),
+        ),
+        size: size(px(inset_w), px(inset_h)),
+    };
+    let main_bounds = Bounds {
+        origin: bounds.origin,
+        size: size(
+            px(bounds.size.width.as_f32()),
+            px((bounds.size.height.as_f32() - 6.0).max(1.0)),
+        ),
+    };
+
+    let main_projection = Projection::new(MAIN_BOUNDS, main_bounds);
+    let inset_projection = Projection::new(SOUTH_BOUNDS, inset_bounds);
+
+    let selected_color = if energy == "wind" {
+        hsla(0.54, 0.68, 0.50, 1.0)
+    } else {
+        hsla(0.6159, 0.725, 0.50, 1.0)
+    };
+    let unselected_fill = hsla(0.61, 0.30, 0.955, 1.0);
+    let unselected_stroke = hsla(0.61, 0.22, 0.80, 1.0);
+    let selected_fill = selected_color.opacity(0.82);
+    let selected_stroke = selected_color;
+    let border_color = hsla(0.61, 0.25, 0.50, 0.90);
+
+    // 画布底 + 主图内容（裁剪到 main_bounds 内）。
+    window.paint_quad(fill(bounds, hsla(0.61, 0.30, 0.975, 1.0)));
+    window.with_content_mask(Some(ContentMask { bounds: main_bounds }), |window| {
+        paint_grid(window, main_projection, main_bounds, MAIN_BOUNDS, 10.0, theme);
+        // 先画未选中省份，再画选中省份，确保高亮图层在最上方。
+        for pass_selected in [false, true] {
+            for province in &data.provinces {
+                if province.main.is_empty() {
+                    continue;
+                }
+                let is_selected = selected.contains(&province.name.as_str());
+                if is_selected != pass_selected {
+                    continue;
+                }
+                let (fill_color, stroke_color) = if is_selected {
+                    (selected_fill, selected_stroke)
+                } else {
+                    (unselected_fill, unselected_stroke)
+                };
+                for path in build_polygons(main_projection, &province.main) {
+                    window.paint_path(path, fill_color);
+                }
+                paint_outlines(window, main_projection, &province.main, stroke_color, 0.75);
+            }
+        }
+    });
+
+    // 南海诸岛 inset：独立裁剪，避免溢出到主图。
+    window.paint_quad(fill(inset_bounds, hsla(0.61, 0.30, 0.99, 1.0)));
+    window.with_content_mask(Some(ContentMask { bounds: inset_bounds }), |window| {
+        paint_grid(window, inset_projection, inset_bounds, SOUTH_BOUNDS, 5.0, theme);
+        for pass_selected in [false, true] {
+            for province in &data.provinces {
+                if province.south.is_empty() {
+                    continue;
+                }
+                let is_selected = selected.contains(&province.name.as_str());
+                if is_selected != pass_selected {
+                    continue;
+                }
+                let (fill_color, stroke_color) = if is_selected {
+                    (selected_fill, selected_stroke)
+                } else {
+                    (unselected_fill, unselected_stroke)
+                };
+                for path in build_polygons(inset_projection, &province.south) {
+                    window.paint_path(path, fill_color);
+                }
+                paint_outlines(window, inset_projection, &province.south, stroke_color, 0.6);
+            }
+        }
+        for path in build_borders(inset_projection, &data.borders) {
+            window.paint_path(path, border_color);
+        }
+    });
+    // inset 边框。
+    let mut frame = PathBuilder::stroke(px(1.0));
+    let ix0 = inset_bounds.origin.x.as_f32();
+    let iy0 = inset_bounds.origin.y.as_f32();
+    let ix1 = ix0 + inset_bounds.size.width.as_f32();
+    let iy1 = iy0 + inset_bounds.size.height.as_f32();
+    frame.move_to(point(px(ix0), px(iy0)));
+    frame.line_to(point(px(ix1), px(iy0)));
+    frame.line_to(point(px(ix1), px(iy1)));
+    frame.line_to(point(px(ix0), px(iy1)));
+    frame.close();
+    if let Ok(path) = frame.build() {
+        window.paint_path(path, theme.border);
+    }
+}
+
+fn paint_grid(
+    window: &mut Window,
+    projection: Projection,
+    bounds: Bounds<Pixels>,
+    geo: (f32, f32, f32, f32),
+    step: f32,
+    theme: &Theme,
+) {
+    let color = theme.border.opacity(0.35);
+    let (min_x, min_y, max_x, max_y) = geo;
+    let mut lon = (min_x / step).ceil() * step;
+    while lon <= max_x {
+        let x = projection.origin_x + lon * projection.scale;
+        let mut builder = PathBuilder::stroke(px(0.6));
+        builder.move_to(point(px(x), px(bounds.origin.y.as_f32())));
+        builder.line_to(point(px(x), px(bounds.origin.y.as_f32() + bounds.size.height.as_f32())));
+        if let Ok(path) = builder.build() {
+            window.paint_path(path, color);
+        }
+        lon += step;
+    }
+    let mut lat = (min_y / step).ceil() * step;
+    while lat <= max_y {
+        let y = projection.origin_y - lat * projection.scale;
+        let mut builder = PathBuilder::stroke(px(0.6));
+        builder.move_to(point(px(bounds.origin.x.as_f32()), px(y)));
+        builder.line_to(point(px(bounds.origin.x.as_f32() + bounds.size.width.as_f32()), px(y)));
+        if let Ok(path) = builder.build() {
+            window.paint_path(path, color);
+        }
+        lat += step;
+    }
+}
+
+fn paint_outlines(
+    window: &mut Window,
+    projection: Projection,
+    polygons: &[Polygon],
+    color: Hsla,
+    width: f32,
+) {
+    for polygon in polygons {
+        for ring in &polygon.rings {
+            if ring.points.len() < 2 {
+                continue;
+            }
+            let mut builder = PathBuilder::stroke(px(width));
+            for (i, &p) in ring.points.iter().enumerate() {
+                let (x, y) = projection.project(p);
+                if i == 0 {
+                    builder.move_to(point(px(x), px(y)));
+                } else {
+                    builder.line_to(point(px(x), px(y)));
+                }
+            }
+            builder.close();
+            if let Ok(path) = builder.build() {
+                window.paint_path(path, color);
+            }
+        }
+    }
+}
+
+/// 省份信息图卡片：地图 + 适用省份标签 + 关键统计。
+pub fn infographic_card(
+    region: &Region,
+    map: &MapData,
+    energy: &'static str,
+    theme: &Theme,
+) -> AnyElement {
+    let selected = applicable_provinces(region.applicability.as_deref());
+    let labels = applicability_labels(region.applicability.as_deref());
+    let count = selected.len();
+    let energy_name = if energy == "wind" { "风电" } else { "光伏" };
+    let energy_color = if energy == "wind" {
+        hsla(0.54, 0.68, 0.46, 1.0)
+    } else {
+        hsla(0.6159, 0.725, 0.50, 1.0)
+    };
+
+    let mut card = v_flex()
+        .w_full()
+        .gap_3()
+        .p_4()
+        .rounded_md()
+        .bg(theme.background)
+        .border_1()
+        .border_color(theme.border);
+
+    // 标题行：能源徽标 + 区域名 + 覆盖省份计数（窄栏允许换行）。
+    card = card.child(
+        h_flex()
+            .w_full()
+            .items_center()
+            .flex_wrap()
+            .gap_2()
+            .child(
+                div()
+                    .px(px(6.))
+                    .py(px(2.))
+                    .rounded(px(4.))
+                    .bg(energy_color.opacity(0.14))
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(energy_color)
+                    .child(energy_name),
+            )
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.foreground)
+                    .child(format!("{} · 覆盖省份", region.name)),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(theme.muted_foreground)
+                    .child(format!("共 {count} 个省级行政区")),
+            ),
+    );
+
+    // 地图主体：左栏 360px 宽卡片，内宽约 328px；主图 63°×36.5° 等经纬
+    // 投影高约 190px，避免固定 300px 高度造成上下大片留白。
+    let map_height = 190.0_f32;
+    let map_data = map.clone();
+    let selected_owned: Vec<&'static str> = selected.clone();
+    let theme_owned = theme.clone();
+    let map_el = div()
+        .w_full()
+        .h(px(map_height))
+        .rounded(px(6.))
+        .overflow_hidden()
+        .child(
+            canvas(
+                move |_bounds, _window, _cx| {},
+                move |bounds, _, window, _cx| {
+                    paint_map(
+                        bounds,
+                        &map_data,
+                        &selected_owned,
+                        energy,
+                        &theme_owned,
+                        window,
+                    );
+                },
+            )
+            .size_full(),
+        );
+    card = card.child(map_el);
+
+    // 图例 + 省份标签（窄栏允许换行）。
+    let mut legend = h_flex().w_full().items_center().flex_wrap().gap_x_3().gap_y_1();
+    legend = legend
+        .child(
+            h_flex()
+                .items_center()
+                .gap_1p5()
+                .child(
+                    div()
+                        .size(px(8.))
+                        .rounded(px(2.))
+                        .bg(energy_color.opacity(0.86)),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(theme.muted_foreground)
+                        .child("适用省份"),
+                ),
+        )
+        .child(
+            h_flex()
+                .items_center()
+                .gap_1p5()
+                .child(
+                    div()
+                        .size(px(8.))
+                        .rounded(px(2.))
+                        .bg(hsla(0.61, 0.30, 0.955, 1.0))
+                        .border_1()
+                        .border_color(hsla(0.61, 0.22, 0.80, 1.0)),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(theme.muted_foreground)
+                        .child("其他省份"),
+                ),
+        )
+        .child(
+            h_flex()
+                .items_center()
+                .gap_1p5()
+                .child(
+                    div()
+                        .w(px(10.))
+                        .h(px(1.5))
+                        .bg(hsla(0.61, 0.25, 0.50, 0.90)),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(theme.muted_foreground)
+                        .child("南海诸岛 / 界线（右下角 inset）"),
+                ),
+        );
+    card = card.child(legend);
+
+    let mut tags = h_flex().flex_wrap().gap_1p5();
+    for label in &labels {
+        tags = tags.child(
+            div()
+                .px(px(7.))
+                .py(px(2.))
+                .rounded(px(4.))
+                .bg(energy_color.opacity(0.10))
+                .border_1()
+                .border_color(energy_color.opacity(0.30))
+                .text_size(px(11.))
+                .text_color(theme.foreground)
+                .child(label.clone()),
+        );
+    }
+    if labels.is_empty() {
+        tags = tags.child(
+            div()
+                .text_size(px(11.))
+                .text_color(theme.muted_foreground)
+                .child("该区域未配置适用省份清单"),
+        );
+    }
+    card = card.child(tags);
+
+    card.into_any_element()
+}
+
+/// 供单元测试使用的简易投影（与画布绘制一致）。
+#[cfg(test)]
+pub fn project_lonlat(
+    bounds: (f32, f32, f32, f32),
+    extent: (f32, f32),
+    lon: f32,
+    lat: f32,
+) -> (f32, f32) {
+    let viewport = Bounds {
+        origin: point(px(0.), px(0.)),
+        size: size(px(extent.0), px(extent.1)),
+    };
+    let p = Projection::new(bounds, viewport);
+    p.project((
+        (lon / QUANT).round() as i16 - ORIGIN_X_Q as i16,
+        (lat / QUANT).round() as i16,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decode_embedded_map_has_all_provinces() {
+        let map = embedded().expect("embedded map should decode");
+        assert_eq!(map.provinces.len(), 34);
+        let total_main: usize = map
+            .provinces
+            .iter()
+            .flat_map(|p| p.main.iter())
+            .flat_map(|poly| poly.rings.iter())
+            .map(|ring| ring.points.len())
+            .sum();
+        let total_south: usize = map
+            .provinces
+            .iter()
+            .flat_map(|p| p.south.iter())
+            .flat_map(|poly| poly.rings.iter())
+            .map(|ring| ring.points.len())
+            .sum();
+        assert!(total_main > 5000, "main map should keep meaningful detail, got {total_main}");
+        assert!(total_south > 500, "south sea inset should keep detail, got {total_south}");
+        assert!(!map.borders.is_empty(), "nine-dash border lines should be present");
+    }
+
+    #[test]
+    fn applicability_parses_all_db_forms() {
+        let east = applicable_provinces(Some("上海市、江苏省、浙江省、安徽省、福建省"));
+        assert_eq!(east, vec!["上海市", "江苏省", "浙江省", "安徽省", "福建省"]);
+
+        let north = applicable_provinces(Some(
+            "北京市、天津市、河北省、山西省、山东省、内蒙古自治区（蒙西）",
+        ));
+        assert_eq!(north.len(), 6);
+        assert_eq!(north[5], "内蒙古自治区");
+
+        let mengxi = applicable_provinces(Some("内蒙古自治区蒙西电网范围"));
+        assert_eq!(mengxi, vec!["内蒙古自治区"]);
+
+        let mengdong = applicable_provinces(Some(
+            "辽宁省、吉林省、黑龙江省、内蒙古自治区（蒙东）",
+        ));
+        assert_eq!(mengdong.last().copied(), Some("内蒙古自治区"));
+
+        assert!(applicable_provinces(None).is_empty());
+        assert!(applicable_provinces(Some("")).is_empty());
+    }
+
+    #[test]
+    fn projection_maps_lonlat_into_viewport() {
+        // 河南大致范围 110.3–116.7°E, 31.4–36.4°N，投影后应落在主图视口内。
+        let (x, y) = project_lonlat(MAIN_BOUNDS, (800.0, 500.0), 113.0, 34.0);
+        assert!(x > 0.0 && x < 800.0, "x={x}");
+        assert!(y > 0.0 && y < 500.0, "y={y}");
+        // 纬度越高，屏幕 y 越小。
+        let (_, y_north) = project_lonlat(MAIN_BOUNDS, (800.0, 500.0), 113.0, 44.0);
+        assert!(y_north < y);
+    }
+}
