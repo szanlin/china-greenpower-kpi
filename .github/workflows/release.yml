@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (for example 0.1.0; defaults to Cargo workspace version)"
+        description: "Release version (for example 0.2.0; defaults to Cargo workspace version)"
         required: false
         type: string
 

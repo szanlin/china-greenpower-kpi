@@ -27,9 +27,9 @@ const BODY: f32 = 13.;
 const LABEL: f32 = 12.;
 const NOTE: f32 = 11.;
 
-/// 按主题基础字号缩放显式文字尺寸（基准 16px）。
+/// 显式文字尺寸：与 `layout.rs` 共用同一字号缩放因子（基准 16px）。
 fn scale(theme: &Theme, base: f32) -> Pixels {
-    px(base * theme.font_size.as_f32() / 16.0)
+    px(base * crate::layout::scale_for_font_size(theme.font_size.as_f32()))
 }
 
 /// 考核值强调色（与原始 HTML 的 `#c52c32` 一致）。

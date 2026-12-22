@@ -13,6 +13,7 @@ use gpui_kit::{
     div, fill, hsla, point, px, size,
 };
 
+use crate::layout::LayoutMetrics;
 use crate::model::Region;
 
 /// 资产生成时使用的量化步长（1/80°）。
@@ -317,34 +318,73 @@ fn build_borders(projection: Projection, borders: &[BorderLine]) -> Vec<Path> {
     paths
 }
 
+/// 主图与南海 inset 的互不重叠矩形；主图占左侧全高，inset 固定在右下角。
+///
+/// `ContentMask` 只能做矩形裁剪，无法从主图矩形中挖洞；因此不把 inset 叠在主图上，
+/// 而是为它保留独立右侧列，保证台湾岛及华东大陆不被遮挡。
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct MapRegions {
+    main: Bounds<Pixels>,
+    inset: Bounds<Pixels>,
+}
+
+fn map_regions(bounds: Bounds<Pixels>, metrics: &LayoutMetrics) -> MapRegions {
+    let scale = metrics.scale();
+    let margin = 8.0_f32 * scale;
+    let width = bounds.size.width.as_f32();
+    let height = bounds.size.height.as_f32();
+
+    let inset_w = (width * 0.20)
+        .clamp(64.0 * scale, 96.0 * scale)
+        .min((width * 0.35).max(1.0));
+    let inset_h = (inset_w * 0.92).min((height - 2.0 * margin).max(1.0));
+    let inset = Bounds {
+        origin: point(
+            px(bounds.origin.x.as_f32() + width - inset_w - margin),
+            px(bounds.origin.y.as_f32() + height - inset_h - margin),
+        ),
+        size: size(px(inset_w), px(inset_h)),
+    };
+
+    // 主图占据 inset 左侧的完整高度；两矩形之间保留 2*margin 的间距。
+    let main_w = (width - inset_w - 2.0 * margin).max(1.0);
+    let main = Bounds {
+        origin: bounds.origin,
+        size: size(px(main_w), px(height.max(1.0))),
+    };
+    MapRegions { main, inset }
+}
+
+#[cfg(test)]
+fn rects_intersect(a: Bounds<Pixels>, b: Bounds<Pixels>) -> bool {
+    let ax0 = a.origin.x.as_f32();
+    let ay0 = a.origin.y.as_f32();
+    let ax1 = ax0 + a.size.width.as_f32();
+    let ay1 = ay0 + a.size.height.as_f32();
+    let bx0 = b.origin.x.as_f32();
+    let by0 = b.origin.y.as_f32();
+    let bx1 = bx0 + b.size.width.as_f32();
+    let by1 = by0 + b.size.height.as_f32();
+    ax0 < bx1 && ax1 > bx0 && ay0 < by1 && ay1 > by0
+}
+
 fn paint_map(
     bounds: Bounds<Pixels>,
     data: &MapData,
     selected: &[&'static str],
     energy: &'static str,
     theme: &Theme,
+    metrics: &LayoutMetrics,
     window: &mut Window,
 ) {
     if bounds.size.width.as_f32() <= 1.0 || bounds.size.height.as_f32() <= 1.0 {
         return;
     }
 
-    let inset_w = (bounds.size.width.as_f32() * 0.20).clamp(76.0, 112.0);
-    let inset_h = inset_w * 0.92;
-    let inset_bounds = Bounds {
-        origin: point(
-            px(bounds.origin.x.as_f32() + bounds.size.width.as_f32() - inset_w - 8.0),
-            px(bounds.origin.y.as_f32() + bounds.size.height.as_f32() - inset_h - 8.0),
-        ),
-        size: size(px(inset_w), px(inset_h)),
-    };
-    let main_bounds = Bounds {
-        origin: bounds.origin,
-        size: size(
-            px(bounds.size.width.as_f32()),
-            px((bounds.size.height.as_f32() - 6.0).max(1.0)),
-        ),
-    };
+    let regions = map_regions(bounds, metrics);
+    let main_bounds = regions.main;
+    let inset_bounds = regions.inset;
+    let scale = metrics.scale();
 
     let main_projection = Projection::new(MAIN_BOUNDS, main_bounds);
     let inset_projection = Projection::new(SOUTH_BOUNDS, inset_bounds);
@@ -363,7 +403,15 @@ fn paint_map(
     // 画布底 + 主图内容（裁剪到 main_bounds 内）。
     window.paint_quad(fill(bounds, hsla(0.61, 0.30, 0.975, 1.0)));
     window.with_content_mask(Some(ContentMask { bounds: main_bounds }), |window| {
-        paint_grid(window, main_projection, main_bounds, MAIN_BOUNDS, 10.0, theme);
+        paint_grid(
+            window,
+            main_projection,
+            main_bounds,
+            MAIN_BOUNDS,
+            10.0,
+            theme,
+            scale,
+        );
         // 先画未选中省份，再画选中省份，确保高亮图层在最上方。
         for pass_selected in [false, true] {
             for province in &data.provinces {
@@ -382,7 +430,13 @@ fn paint_map(
                 for path in build_polygons(main_projection, &province.main) {
                     window.paint_path(path, fill_color);
                 }
-                paint_outlines(window, main_projection, &province.main, stroke_color, 0.75);
+                paint_outlines(
+                    window,
+                    main_projection,
+                    &province.main,
+                    stroke_color,
+                    0.75 * scale,
+                );
             }
         }
     });
@@ -390,7 +444,15 @@ fn paint_map(
     // 南海诸岛 inset：独立裁剪，避免溢出到主图。
     window.paint_quad(fill(inset_bounds, hsla(0.61, 0.30, 0.99, 1.0)));
     window.with_content_mask(Some(ContentMask { bounds: inset_bounds }), |window| {
-        paint_grid(window, inset_projection, inset_bounds, SOUTH_BOUNDS, 5.0, theme);
+        paint_grid(
+            window,
+            inset_projection,
+            inset_bounds,
+            SOUTH_BOUNDS,
+            5.0,
+            theme,
+            scale,
+        );
         for pass_selected in [false, true] {
             for province in &data.provinces {
                 if province.south.is_empty() {
@@ -408,7 +470,13 @@ fn paint_map(
                 for path in build_polygons(inset_projection, &province.south) {
                     window.paint_path(path, fill_color);
                 }
-                paint_outlines(window, inset_projection, &province.south, stroke_color, 0.6);
+                paint_outlines(
+                    window,
+                    inset_projection,
+                    &province.south,
+                    stroke_color,
+                    0.6 * scale,
+                );
             }
         }
         for path in build_borders(inset_projection, &data.borders) {
@@ -416,7 +484,7 @@ fn paint_map(
         }
     });
     // inset 边框。
-    let mut frame = PathBuilder::stroke(px(1.0));
+    let mut frame = PathBuilder::stroke(px(1.0 * scale));
     let ix0 = inset_bounds.origin.x.as_f32();
     let iy0 = inset_bounds.origin.y.as_f32();
     let ix1 = ix0 + inset_bounds.size.width.as_f32();
@@ -438,13 +506,15 @@ fn paint_grid(
     geo: (f32, f32, f32, f32),
     step: f32,
     theme: &Theme,
+    scale: f32,
 ) {
     let color = theme.border.opacity(0.35);
+    let stroke = px(0.6 * scale);
     let (min_x, min_y, max_x, max_y) = geo;
     let mut lon = (min_x / step).ceil() * step;
     while lon <= max_x {
         let x = projection.origin_x + lon * projection.scale;
-        let mut builder = PathBuilder::stroke(px(0.6));
+        let mut builder = PathBuilder::stroke(stroke);
         builder.move_to(point(px(x), px(bounds.origin.y.as_f32())));
         builder.line_to(point(px(x), px(bounds.origin.y.as_f32() + bounds.size.height.as_f32())));
         if let Ok(path) = builder.build() {
@@ -455,7 +525,7 @@ fn paint_grid(
     let mut lat = (min_y / step).ceil() * step;
     while lat <= max_y {
         let y = projection.origin_y - lat * projection.scale;
-        let mut builder = PathBuilder::stroke(px(0.6));
+        let mut builder = PathBuilder::stroke(stroke);
         builder.move_to(point(px(bounds.origin.x.as_f32()), px(y)));
         builder.line_to(point(px(bounds.origin.x.as_f32() + bounds.size.width.as_f32()), px(y)));
         if let Ok(path) = builder.build() {
@@ -500,6 +570,7 @@ pub fn infographic_card(
     map: &MapData,
     energy: &'static str,
     theme: &Theme,
+    metrics: &LayoutMetrics,
 ) -> AnyElement {
     let selected = applicable_provinces(region.applicability.as_deref());
     let labels = applicability_labels(region.applicability.as_deref());
@@ -514,7 +585,7 @@ pub fn infographic_card(
     let mut card = v_flex()
         .w_full()
         .gap_3()
-        .p_4()
+        .p(metrics.px(16.))
         .rounded_md()
         .bg(theme.background)
         .border_1()
@@ -529,40 +600,40 @@ pub fn infographic_card(
             .gap_2()
             .child(
                 div()
-                    .px(px(6.))
-                    .py(px(2.))
-                    .rounded(px(4.))
+                    .px(metrics.px(6.))
+                    .py(metrics.px(2.))
+                    .rounded(metrics.px(4.))
                     .bg(energy_color.opacity(0.14))
-                    .text_size(px(11.))
+                    .text_size(metrics.px(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(energy_color)
                     .child(energy_name),
             )
             .child(
                 div()
-                    .text_size(px(14.))
+                    .text_size(metrics.px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
                     .child(format!("{} · 覆盖省份", region.name)),
             )
             .child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(metrics.px(11.))
                     .text_color(theme.muted_foreground)
                     .child(format!("共 {count} 个省级行政区")),
             ),
     );
 
-    // 地图主体：左栏 360px 宽卡片，内宽约 328px；主图 63°×36.5° 等经纬
-    // 投影高约 190px，避免固定 300px 高度造成上下大片留白。
-    let map_height = 190.0_f32;
+    // 地图主体：主图与 inset 各自占用互不重叠区域；高度随字号缩放。
+    let map_height = metrics.px(190.0_f32);
     let map_data = map.clone();
     let selected_owned: Vec<&'static str> = selected.clone();
     let theme_owned = theme.clone();
+    let map_metrics = *metrics;
     let map_el = div()
         .w_full()
-        .h(px(map_height))
-        .rounded(px(6.))
+        .h(map_height)
+        .rounded(metrics.px(6.))
         .overflow_hidden()
         .child(
             canvas(
@@ -574,6 +645,7 @@ pub fn infographic_card(
                         &selected_owned,
                         energy,
                         &theme_owned,
+                        &map_metrics,
                         window,
                     );
                 },
@@ -591,13 +663,13 @@ pub fn infographic_card(
                 .gap_1p5()
                 .child(
                     div()
-                        .size(px(8.))
-                        .rounded(px(2.))
+                        .size(metrics.px(8.))
+                        .rounded(metrics.px(2.))
                         .bg(energy_color.opacity(0.86)),
                 )
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(metrics.px(11.))
                         .text_color(theme.muted_foreground)
                         .child("适用省份"),
                 ),
@@ -608,15 +680,15 @@ pub fn infographic_card(
                 .gap_1p5()
                 .child(
                     div()
-                        .size(px(8.))
-                        .rounded(px(2.))
+                        .size(metrics.px(8.))
+                        .rounded(metrics.px(2.))
                         .bg(hsla(0.61, 0.30, 0.955, 1.0))
                         .border_1()
                         .border_color(hsla(0.61, 0.22, 0.80, 1.0)),
                 )
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(metrics.px(11.))
                         .text_color(theme.muted_foreground)
                         .child("其他省份"),
                 ),
@@ -627,15 +699,15 @@ pub fn infographic_card(
                 .gap_1p5()
                 .child(
                     div()
-                        .w(px(10.))
-                        .h(px(1.5))
+                        .w(metrics.px(10.))
+                        .h(metrics.px(1.5))
                         .bg(hsla(0.61, 0.25, 0.50, 0.90)),
                 )
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(metrics.px(11.))
                         .text_color(theme.muted_foreground)
-                        .child("南海诸岛 / 界线（右下角 inset）"),
+                        .child("南海诸岛 / 界线（右侧 inset）"),
                 ),
         );
     card = card.child(legend);
@@ -644,13 +716,13 @@ pub fn infographic_card(
     for label in &labels {
         tags = tags.child(
             div()
-                .px(px(7.))
-                .py(px(2.))
-                .rounded(px(4.))
+                .px(metrics.px(7.))
+                .py(metrics.px(2.))
+                .rounded(metrics.px(4.))
                 .bg(energy_color.opacity(0.10))
                 .border_1()
                 .border_color(energy_color.opacity(0.30))
-                .text_size(px(11.))
+                .text_size(metrics.px(11.))
                 .text_color(theme.foreground)
                 .child(label.clone()),
         );
@@ -658,7 +730,7 @@ pub fn infographic_card(
     if labels.is_empty() {
         tags = tags.child(
             div()
-                .text_size(px(11.))
+                .text_size(metrics.px(11.))
                 .text_color(theme.muted_foreground)
                 .child("该区域未配置适用省份清单"),
         );
@@ -735,6 +807,54 @@ mod tests {
 
         assert!(applicable_provinces(None).is_empty());
         assert!(applicable_provinces(Some("")).is_empty());
+    }
+
+    #[test]
+    fn map_regions_do_not_overlap_and_keep_inset_visible() {
+        for (font, viewport) in [(12.0, (1440.0, 900.0)), (16.0, (1440.0, 900.0)), (20.0, (1440.0, 900.0)), (16.0, (900.0, 640.0))] {
+            let m = LayoutMetrics::from_viewport(
+                size(px(viewport.0), px(viewport.1)),
+                font,
+            );
+            let scale = m.scale();
+            for width in [256.0_f32, 328.0, 360.0, 450.0] {
+                let card_width = width * scale;
+                let height = 190.0 * scale;
+                let bounds = Bounds {
+                    origin: point(px(0.), px(0.)),
+                    size: size(px(card_width), px(height)),
+                };
+                let regions = map_regions(bounds, &m);
+                assert!(!rects_intersect(regions.main, regions.inset));
+                let total_w = regions.main.size.width.as_f32();
+                let inset = regions.inset;
+                assert!(total_w > 0.0);
+                assert!(inset.size.width.as_f32() >= 40.0 * scale);
+                assert!(inset.size.height.as_f32() >= 40.0 * scale);
+                assert!(inset.origin.x.as_f32() > regimes_x(&regions));
+                assert!(inset.origin.x.as_f32() + inset.size.width.as_f32() <= card_width + 0.01);
+                assert!(inset.origin.y.as_f32() + inset.size.height.as_f32() <= height + 0.01);
+                // 主图覆盖台湾/华东所在的经度窗口中心，且不被 inset 遮挡。
+                let main_projection = Projection::new(MAIN_BOUNDS, regions.main);
+                let (taiwan_x, taiwan_y) = main_projection.project((
+                    (121.0 / QUANT).round() as i16 - ORIGIN_X_Q as i16,
+                    (23.7 / QUANT).round() as i16,
+                ));
+                assert!(taiwan_x >= 0.0 && taiwan_x <= total_w, "taiwan x={taiwan_x}");
+                assert!(taiwan_y >= 0.0 && taiwan_y <= regions.main.size.height.as_f32());
+                assert!(!rects_intersect(
+                    Bounds {
+                        origin: point(px(taiwan_x), px(taiwan_y)),
+                        size: size(px(1.), px(1.)),
+                    },
+                    inset
+                ));
+            }
+        }
+    }
+
+    fn regimes_x(regions: &MapRegions) -> f32 {
+        regions.main.origin.x.as_f32() + regions.main.size.width.as_f32()
     }
 
     #[test]

@@ -19,6 +19,7 @@
 mod app;
 mod detail;
 mod html;
+mod layout;
 mod model;
 mod province;
 mod settings;

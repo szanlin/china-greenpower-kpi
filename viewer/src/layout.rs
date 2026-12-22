@@ -1,0 +1,214 @@
+//! 全应用共享的布局尺度。
+//!
+//! 基准窗口为 1440×900、基准字号 16px。字号变化时所有显式几何与字体
+//! 一起按 `font_size / 16` 缩放；窗口变窄时地图卡片与搜索框按可用宽度
+//! 收敛，宽屏下正文仍保持居中的编辑栏宽度。
+
+use gpui_kit::{Pixels, Size, px};
+
+/// 基准字号（px）。
+pub const BASE_FONT_SIZE: f32 = 16.0;
+/// 默认侧栏宽度（基准 px）。
+pub const SIDEBAR_WIDTH: f32 = 240.0;
+/// 侧栏拖拽范围（基准 px）。
+pub const SIDEBAR_MIN: f32 = 200.0;
+pub const SIDEBAR_MAX: f32 = 340.0;
+/// 行高（基准 px）：能源 / 场景 / 指标三行与虚拟列表。
+pub const ROW_HEIGHT: f32 = 40.0;
+/// 搜索框（基准 px）。
+pub const SEARCH_WIDTH: f32 = 300.0;
+pub const SEARCH_HEIGHT: f32 = 30.0;
+/// 地图信息图卡片（基准 px）。
+pub const MAP_CARD_WIDTH: f32 = 360.0;
+pub const MAP_CARD_MIN_WIDTH: f32 = 256.0;
+/// 右上指标核心区最小期望宽度（基准 px）。
+pub const CORE_MIN_WIDTH: f32 = 340.0;
+/// 正文居中栏最大宽度（基准 px）。
+pub const CONTENT_MAX_WIDTH: f32 = 1160.0;
+/// 内容区与行内边距（基准 px）。
+pub const CONTENT_PADDING: f32 = 20.0;
+/// 标题栏高度（基准 px）。
+pub const TITLE_BAR_HEIGHT: f32 = 34.0;
+/// 设置面板尺寸（基准 px）。
+pub const SETTINGS_TOP_GAP: f32 = 6.0;
+pub const SETTINGS_RIGHT: f32 = 16.0;
+pub const SETTINGS_WIDTH: f32 = 320.0;
+pub const SETTINGS_MAX_HEIGHT: f32 = 440.0;
+pub const SETTINGS_FONT_LIST_HEIGHT: f32 = 240.0;
+pub const SETTINGS_FONT_ROW_HEIGHT: f32 = 28.0;
+pub const SETTINGS_FONT_INPUT_HEIGHT: f32 = 30.0;
+/// 字体虚拟列表行宽（仅用于测量，基准 px）。
+pub const FONT_ROW_WIDTH: f32 = 280.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LayoutMetrics {
+    viewport_width: f32,
+    viewport_height: f32,
+    font_size: f32,
+    scale: f32,
+}
+
+/// 字号到布局尺度的唯一换算（基准 16px）。
+pub fn scale_for_font_size(font_size: f32) -> f32 {
+    if font_size.is_finite() && font_size > 0.0 {
+        (font_size / BASE_FONT_SIZE).clamp(0.5, 2.0)
+    } else {
+        1.0
+    }
+}
+
+impl LayoutMetrics {
+    pub fn new(window: &gpui_kit::Window, theme: &gpui_kit::component::theme::Theme) -> Self {
+        Self::from_viewport(window.viewport_size(), theme.font_size.as_f32())
+    }
+
+    pub fn from_viewport(viewport: Size<Pixels>, font_size: f32) -> Self {
+        Self {
+            viewport_width: viewport.width.as_f32(),
+            viewport_height: viewport.height.as_f32(),
+            font_size: font_size.max(1.0),
+            scale: scale_for_font_size(font_size),
+        }
+    }
+
+    pub fn scale(&self) -> f32 {
+        self.scale
+    }
+
+    /// 显式 px 几何 / 文字统一按字号缩放。
+    pub fn px(&self, base: f32) -> Pixels {
+        px(base * self.scale)
+    }
+
+    pub fn title_bar_height(&self) -> Pixels {
+        self.px(TITLE_BAR_HEIGHT)
+    }
+
+    pub fn sidebar_width(&self) -> Pixels {
+        self.px(SIDEBAR_WIDTH)
+    }
+
+    pub fn sidebar_min(&self) -> Pixels {
+        self.px(SIDEBAR_MIN)
+    }
+
+    pub fn sidebar_max(&self) -> Pixels {
+        self.px(SIDEBAR_MAX)
+    }
+
+    pub fn row_height(&self) -> Pixels {
+        self.px(ROW_HEIGHT)
+    }
+
+    pub fn row_inner_height(&self) -> Pixels {
+        px((ROW_HEIGHT * self.scale - 1.0).max(1.0))
+    }
+
+    pub fn search_height(&self) -> Pixels {
+        self.px(SEARCH_HEIGHT)
+    }
+
+    /// 搜索框随右侧内容宽度收敛，窄窗口下给能源 Tab 留出空间。
+    pub fn search_width(&self) -> Pixels {
+        let right_inner = (self.viewport_width - SIDEBAR_WIDTH * self.scale
+            - 2.0 * CONTENT_PADDING * self.scale)
+            .max(0.0);
+        let cap = (right_inner - 200.0 * self.scale).max(160.0 * self.scale);
+        px((SEARCH_WIDTH * self.scale).min(cap))
+    }
+
+    pub fn content_max_width(&self) -> Pixels {
+        self.px(CONTENT_MAX_WIDTH)
+    }
+
+    /// 按默认侧栏估算内容区可用宽度（不含内容区内边距）。
+    pub fn content_available_width(&self) -> f32 {
+        (self.viewport_width
+            - SIDEBAR_WIDTH * self.scale
+            - 2.0 * CONTENT_PADDING * self.scale)
+            .max(0.0)
+    }
+
+    /// 地图卡片在默认 1440 宽下为 360px；窄窗口下收缩，避免挤掉指标核心区。
+    pub fn map_card_width(&self) -> Pixels {
+        let available = self.content_available_width();
+        let preferred = MAP_CARD_WIDTH * self.scale;
+        let floor = MAP_CARD_MIN_WIDTH * self.scale;
+        let gap = 24.0 * self.scale;
+        let core_floor = CORE_MIN_WIDTH * self.scale;
+        let cap = (available - core_floor - gap).max(floor);
+        px(preferred.min(cap))
+    }
+
+    pub fn settings_top(&self) -> Pixels {
+        self.px(TITLE_BAR_HEIGHT + SETTINGS_TOP_GAP)
+    }
+
+    pub fn settings_right(&self) -> Pixels {
+        self.px(SETTINGS_RIGHT)
+    }
+
+    pub fn settings_width(&self) -> Pixels {
+        self.px(SETTINGS_WIDTH)
+    }
+
+    pub fn settings_max_height(&self) -> Pixels {
+        self.px(SETTINGS_MAX_HEIGHT)
+    }
+
+    pub fn settings_font_list_height(&self) -> Pixels {
+        self.px(SETTINGS_FONT_LIST_HEIGHT)
+    }
+
+    pub fn settings_font_input_height(&self) -> Pixels {
+        self.px(SETTINGS_FONT_INPUT_HEIGHT)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_kit::size;
+
+    fn metrics(width: f32, height: f32, font: f32) -> LayoutMetrics {
+        LayoutMetrics::from_viewport(size(px(width), px(height)), font)
+    }
+
+    #[test]
+    fn default_window_matches_layout_contract() {
+        let m = metrics(1440.0, 900.0, 16.0);
+        assert_eq!(m.scale(), 1.0);
+        assert_eq!(m.sidebar_width(), px(240.0));
+        assert_eq!(m.row_height(), px(40.0));
+        assert_eq!(m.search_width(), px(300.0));
+        assert_eq!(m.content_max_width(), px(1160.0));
+        assert_eq!(m.map_card_width(), px(360.0));
+    }
+
+    #[test]
+    fn font_size_scales_explicit_geometry_coherently() {
+        let small = metrics(1440.0, 900.0, 12.0);
+        let large = metrics(1440.0, 900.0, 20.0);
+        assert_eq!(small.scale(), 0.75);
+        assert_eq!(large.scale(), 1.25);
+        assert_eq!(small.sidebar_width(), px(180.0));
+        assert_eq!(large.sidebar_width(), px(300.0));
+        assert_eq!(small.row_height(), px(30.0));
+        assert_eq!(large.row_height(), px(50.0));
+        assert_eq!(small.map_card_width(), px(270.0));
+        assert_eq!(large.map_card_width(), px(450.0));
+        assert_eq!(small.search_height(), px(22.5));
+        assert_eq!(large.search_height(), px(37.5));
+        assert_eq!(small.title_bar_height(), px(25.5));
+        assert_eq!(large.title_bar_height(), px(42.5));
+    }
+
+    #[test]
+    fn narrow_window_shrinks_card_and_search_without_shrinking_scale() {
+        let m = metrics(900.0, 640.0, 16.0);
+        assert_eq!(m.scale(), 1.0);
+        assert!(m.map_card_width().as_f32() < 360.0);
+        assert!(m.map_card_width().as_f32() >= 256.0);
+        assert!(m.search_width().as_f32() <= 300.0);
+    }
+}

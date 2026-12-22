@@ -2,7 +2,7 @@
 
 各地区双细则考核指标（光伏 + 风电）桌面查看器，基于 gpui-kit 与 SQLite。
 
-当前版本：`0.1.0`（Apache-2.0）。
+当前版本：`0.2.0`（Apache-2.0）。
 
 ## 功能
 
@@ -21,8 +21,8 @@ GitHub Releases：<https://github.com/szanlin/china-greenpower-kpi/releases>
 
 | 平台 | 安装包 | 说明 |
 | --- | --- | --- |
-| Windows 10/11 64 位 | `WSPViewer_0.1.0_setup.exe` | NSIS 安装程序，含中文/英文界面、开始菜单与桌面快捷方式 |
-| Ubuntu 24.04+ x86-64 | `wspviewer_0.1.0_amd64.deb` | 原生 .deb，含桌面入口、图标与系统数据目录数据库 |
+| Windows 10/11 64 位 | `WSPViewer_0.2.0_setup.exe` | NSIS 安装程序，含中文/英文界面、开始菜单与桌面快捷方式 |
+| Ubuntu 24.04+ x86-64 | `wspviewer_0.2.0_amd64.deb` | 原生 .deb，含桌面入口、图标与系统数据目录数据库 |
 
 发布包内包含经校验的 `rules.db`。仓库源码不提交 `rules.db`，由发布工作流通过 `WSP_DB_BASE64` secret 注入后校验、打包。
 
@@ -32,7 +32,7 @@ GitHub Releases：<https://github.com/szanlin/china-greenpower-kpi/releases>
 
 ### Windows
 
-运行 `WSPViewer_0.1.0_setup.exe`，按向导安装到 `%PROGRAMFILES64%\WSPViewer`。安装后可：
+运行 `WSPViewer_0.2.0_setup.exe`，按向导安装到 `%PROGRAMFILES64%\WSPViewer`。安装后可：
 
 - 从开始菜单或桌面快捷方式启动 `WSPViewer`；
 - 在“设置 → 应用”中卸载。
@@ -46,7 +46,7 @@ WSPViewer.exe --db D:\data\rules.db
 ### Ubuntu 24.04+
 
 ```bash
-sudo apt install ./wspviewer_0.1.0_amd64.deb
+sudo apt install ./wspviewer_0.2.0_amd64.deb
 WSPViewer
 ```
 
@@ -102,8 +102,8 @@ WSP_DB_PATH="$PWD/rules.db" bash packaging/build-all.sh
 
 产物输出到 `dist/`：
 
-- `wspviewer_0.1.0_amd64.deb`（Ubuntu）
-- `WSPViewer_0.1.0_setup.exe`（Windows NSIS 安装包）
+- `wspviewer_0.2.0_amd64.deb`（Ubuntu）
+- `WSPViewer_0.2.0_setup.exe`（Windows NSIS 安装包）
 - `WSPViewer.exe`（经 strip + UPX 压缩的 Windows 主程序，≤10 MiB）
 - `rules.db`
 - `SHA256SUMS`

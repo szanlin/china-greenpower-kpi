@@ -23,6 +23,7 @@ use gpui_kit::{
 };
 
 use crate::detail;
+use crate::layout::LayoutMetrics;
 use crate::model::{Metric, Region, Scene, SearchHit, Store};
 use crate::province::{self, MapData};
 use crate::settings::{self, AppSettings};
@@ -187,8 +188,17 @@ impl Viewer {
         this
     }
 
+    /// 当前窗口与主题对应的布局尺度。
+    fn layout_metrics(&self, window: &Window) -> LayoutMetrics {
+        LayoutMetrics::new(window, &self.theme)
+    }
+
     /// 按查询过滤字体列表并重建虚拟列表行高；首项恒为系统默认字体。
     fn rebuild_fonts(&mut self, query: &str) {
+        self.rebuild_fonts_for_scale(query, crate::layout::scale_for_font_size(self.settings.font_size));
+    }
+
+    fn rebuild_fonts_for_scale(&mut self, query: &str, scale: f32) {
         let q = query.trim().to_lowercase();
         let mut list = Vec::with_capacity(self.fonts.len() + 1);
         list.push(settings::SYSTEM_FONT.to_string());
@@ -198,7 +208,13 @@ impl Viewer {
                 .filter(|f| q.is_empty() || f.to_lowercase().contains(&q))
                 .cloned(),
         );
-        self.font_rows = Rc::new(vec![size(px(280.), px(28.)); list.len()]);
+        self.font_rows = Rc::new(vec![
+            size(
+                px(crate::layout::FONT_ROW_WIDTH * scale),
+                px(crate::layout::SETTINGS_FONT_ROW_HEIGHT * scale),
+            );
+            list.len()
+        ]);
         self.filtered_fonts = list;
     }
 
@@ -213,12 +229,17 @@ impl Viewer {
         });
         self.settings.save();
         self.theme = cx.theme().clone();
+        // 字号变化后虚拟列表行高必须同步重建，否则命中区与绘制错位。
+        self.rebuild_fonts_for_scale(
+            self.font_query.read(cx).value().as_str(),
+            crate::layout::scale_for_font_size(self.settings.font_size),
+        );
         cx.notify();
     }
 
     /// 读写显式 px 文字时按设置字号相对 16px 的基础尺度缩放。
     fn px_scaled(theme: &Theme, base: f32) -> Pixels {
-        px(base * theme.font_size.as_f32() / 16.0)
+        px(base * crate::layout::scale_for_font_size(theme.font_size.as_f32()))
     }
 
     fn energy_label(&self) -> &'static str {
@@ -274,14 +295,14 @@ impl Viewer {
     }
 
     /// 搜索命中列表（FTS）。空查询时不渲染。
-    fn hits_view(&self, cx: &Context<Self>) -> AnyElement {
+    fn hits_view(&self, metrics: &LayoutMetrics, cx: &Context<Self>) -> AnyElement {
         if self.hits.is_empty() {
             return div().into_any_element();
         }
         let mut col = v_flex()
             .gap_1()
-            .px_5()
-            .py_3()
+            .px(metrics.px(20.))
+            .py(metrics.px(12.))
             .bg(self.theme.background)
             .border_b_1()
             .border_color(self.theme.border);
@@ -293,8 +314,8 @@ impl Viewer {
                 h_flex()
                     .id(SharedString::from(format!("hit-{id}")))
                     .gap_2()
-                    .px_2()
-                    .py_1()
+                    .px(metrics.px(8.))
+                    .py(metrics.px(4.))
                     .rounded_sm()
                     .hover(|s| s.bg(self.theme.sidebar_accent))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -333,8 +354,9 @@ impl Viewer {
     }
 
     /// 标题栏齿轮展开的设置面板（绝对定位覆盖内容区右上）。
-    fn settings_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn settings_panel(&self, metrics: &LayoutMetrics, cx: &mut Context<Self>) -> AnyElement {
         let theme = self.theme.clone();
+        let metrics = *metrics;
         let header = h_flex()
             .justify_between()
             .items_center()
@@ -358,17 +380,17 @@ impl Viewer {
         let mut panel = v_flex()
             .id("settings-panel")
             .absolute()
-            .top(px(40.))
-            .right(px(16.))
-            .w(px(320.))
-            .max_h(px(440.))
+            .top(metrics.settings_top())
+            .right(metrics.settings_right())
+            .w(metrics.settings_width())
+            .max_h(metrics.settings_max_height())
             .occlude()
             .bg(theme.background)
             .text_color(theme.foreground)
             .border_1()
             .border_color(theme.border)
             .rounded(theme.radius_lg)
-            .p_4()
+            .p(metrics.px(16.))
             .flex_col()
             .gap_3()
             .child(header);
@@ -385,7 +407,7 @@ impl Viewer {
         // 字体：搜索框 + 虚拟列表。
         let rows = self.font_rows.clone();
         let scroll = self.font_scroll.clone();
-        let list = div().h(px(240.)).child(
+        let list = div().h(metrics.settings_font_list_height()).child(
             v_virtual_list(cx.entity(), "font-list", rows, move |this, range, _window, cx| {
                 range
                     .filter_map(|ix| {
@@ -397,12 +419,17 @@ impl Viewer {
                             name.clone()
                         };
                         let theme = this.theme.clone();
+                        let row_height = px(this
+                            .font_rows
+                            .first()
+                            .map(|size| size.height.as_f32())
+                            .unwrap_or(crate::layout::SETTINGS_FONT_ROW_HEIGHT));
                         Some(
                             div()
                                 .id(SharedString::from(format!("font-row-{ix}")))
                                 .w_full()
-                                .h(px(28.))
-                                .px_2()
+                                .h(row_height)
+                                .px(metrics.px(8.))
                                 .flex()
                                 .items_center()
                                 .rounded_sm()
@@ -438,7 +465,7 @@ impl Viewer {
                     .child("字体"),
             )
             .child(
-                div().h(px(30.)).child(
+                div().h(metrics.settings_font_input_height()).child(
                     Input::new(&self.font_query)
                         .small()
                         .cleanable(true)
@@ -508,8 +535,9 @@ impl Viewer {
 }
 
 impl Render for Viewer {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.theme = cx.theme().clone();
+        let metrics = self.layout_metrics(window);
 
         // 侧栏：只列当前能源的 14 个地区；能源由内容区顶部 Tab 切换。
         let items: Vec<SidebarMenuItem> = self
@@ -578,18 +606,21 @@ impl Render for Viewer {
             .h_full()
             .bg(self.theme.background);
         let search_empty = self.search.read(cx).value().is_empty();
-        let search_box = div().w(px(300.)).h(px(30.)).child(
-            Input::new(&self.search)
-                .small()
-                .cleanable(true)
-                .size_full()
-                .prefix(
-                    Icon::new(IconName::Search)
-                        .small()
-                        .text_color(self.theme.muted_foreground),
-                )
-                .when(search_empty, |this| this.suffix(Kbd::label("Ctrl K"))),
-        );
+        let search_box = div()
+            .w(metrics.search_width())
+            .h(metrics.search_height())
+            .child(
+                Input::new(&self.search)
+                    .small()
+                    .cleanable(true)
+                    .size_full()
+                    .prefix(
+                        Icon::new(IconName::Search)
+                            .small()
+                            .text_color(self.theme.muted_foreground),
+                    )
+                    .when(search_empty, |this| this.suffix(Kbd::label("Ctrl K"))),
+            );
         let energy_tabs = vec![
             Tab::new()
                 .prefix(Icon::new(IconName::Sun).small())
@@ -607,14 +638,14 @@ impl Render for Viewer {
                 TabBar::new("energy")
                     .underline()
                     .small()
-                    .h(px(40.))
-                    .px_5()
-                    .py(px(5.))
+                    .h(metrics.row_height())
+                    .px(metrics.px(20.))
+                    .py(metrics.px(5.))
                     .children(energy_tabs)
                     .suffix(search_box),
             ),
         );
-        right = right.child(self.hits_view(cx));
+        right = right.child(self.hits_view(&metrics, cx));
 
         if let Some(sel) = self.sel.clone() {
             let region = self.regions.iter().find(|r| r.id == sel.region_id);
@@ -649,14 +680,14 @@ impl Render for Viewer {
                 .unwrap_or_default();
             right = right.child(
                 div()
-                    .h(px(40.))
-                    .px_5()
+                    .h(metrics.row_height())
+                    .px(metrics.px(20.))
                     .border_b_1()
                     .border_color(self.theme.border)
                     .bg(self.theme.background)
                     .child(
                         h_flex()
-                            .h(px(39.))
+                            .h(metrics.row_inner_height())
                             .items_center()
                             .gap_3()
                             .child(
@@ -686,15 +717,15 @@ impl Render for Viewer {
             );
 
             // 指标 tab 行（同 segmented 风格，与场景 tab 区分用 pill）。
-            let metrics = self
+            let metric_items = self
                 .metrics
                 .iter()
                 .find(|(r, s, _)| r == &sel.region_id && s == &sel.scene_key)
                 .map(|(_, _, v)| v.clone())
                 .unwrap_or_default();
 
-            if !metrics.is_empty() {
-                let metric_tabs: Vec<Tab> = metrics
+            if !metric_items.is_empty() {
+                let metric_tabs: Vec<Tab> = metric_items
                     .iter()
                     .enumerate()
                     .map(|(ix, m)| {
@@ -708,13 +739,13 @@ impl Render for Viewer {
                     .collect();
                 right = right.child(
                     div()
-                        .h(px(40.))
-                        .px_5()
+                        .h(metrics.row_height())
+                        .px(metrics.px(20.))
                         .border_b_1()
                         .border_color(self.theme.border)
                         .bg(self.theme.background)
                         .child(
-                            h_flex().h(px(39.)).items_center().child(
+                            h_flex().h(metrics.row_inner_height()).items_center().child(
                                 TabBar::new("metrics")
                                     .pill()
                                     .small()
@@ -725,7 +756,7 @@ impl Render for Viewer {
             }
 
             // 顶部两栏：左上省份地图 / 右上指标核心；下方换行展示考核方式、免考条件、引用来源。
-            if let Some(m) = sel.metric_ix.and_then(|ix| metrics.get(ix)) {
+            if let Some(m) = sel.metric_ix.and_then(|ix| metric_items.get(ix)) {
                 let core = detail::detail_core(m, &region_name, &scene_label, &self.theme);
                 let extras = detail::detail_extras(
                     m,
@@ -734,18 +765,19 @@ impl Render for Viewer {
                     &self.store,
                     &self.theme,
                 );
-                let mut top = h_flex().w_full().items_start().gap_6();
+                let mut top = h_flex().w_full().items_start().gap(metrics.px(24.));
                 if let Some(region) = region {
                     if let Some(map) = self.map.as_ref() {
                         top = top.child(
                             div()
-                                .w(px(360.))
+                                .w(metrics.map_card_width())
                                 .flex_none()
                                 .child(province::infographic_card(
                                     region,
                                     map,
                                     self.energy,
                                     &self.theme,
+                                    &metrics,
                                 )),
                         );
                     }
@@ -754,8 +786,8 @@ impl Render for Viewer {
 
                 let content = v_flex()
                     .w_full()
-                    .max_w(px(1160.))
-                    .gap_6()
+                    .max_w(metrics.content_max_width())
+                    .gap(metrics.px(24.))
                     .child(top)
                     .child(extras);
                 right = right.child(
@@ -763,7 +795,7 @@ impl Render for Viewer {
                         .flex_1()
                         .min_h_0()
                         .bg(self.theme.background)
-                        .p_5()
+                        .p(metrics.px(20.))
                         .overflow_y_scrollbar()
                         .child(h_flex().w_full().justify_center().child(content)),
                 );
@@ -773,7 +805,7 @@ impl Render for Viewer {
                 div()
                     .flex_1()
                     .bg(self.theme.background)
-                    .p_6()
+                    .p(metrics.px(24.))
                     .text_sm()
                     .text_color(self.theme.muted_foreground)
                     .child("左侧选择一个区域开始浏览"),
@@ -781,49 +813,53 @@ impl Render for Viewer {
         }
 
         // 自定义标题栏：品牌标 + 应用名，右端齿轮打开设置面板。
-        let title_bar = TitleBar::new().pl(px(20.)).child(
-            h_flex()
-                .items_center()
-                .gap_2()
-                .child(
-                    h_flex()
-                        .size(px(18.))
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(5.))
-                        .bg(self.theme.primary)
-                        .child(
-                            Icon::default()
-                                .data(include_bytes!("../assets/electricity.svg"))
-                                .small()
-                                .text_color(hsla(0., 0., 1., 1.)),
-                        ),
-                )
-                .child(
-                    div()
-                        .text_sm()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(self.theme.foreground)
-                        .child("WSPViewer"),
-                ),
-        ).child(
-            Button::new("open-settings")
-                .icon(Icon::new(IconName::Settings))
-                .ghost()
-                .small()
-                .tooltip("设置")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.settings_open = !this.settings_open;
-                    cx.notify();
-                })),
-        );
+        let title_bar = TitleBar::new()
+            .pl(metrics.px(20.))
+            .h(metrics.title_bar_height())
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        h_flex()
+                            .size(metrics.px(18.))
+                            .items_center()
+                            .justify_center()
+                            .rounded(metrics.px(5.))
+                            .bg(self.theme.primary)
+                            .child(
+                                Icon::default()
+                                    .data(include_bytes!("../assets/electricity.svg"))
+                                    .small()
+                                    .text_color(hsla(0., 0., 1., 1.)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(self.theme.foreground)
+                            .child("WSPViewer"),
+                    ),
+            )
+            .child(
+                Button::new("open-settings")
+                    .icon(Icon::new(IconName::Settings))
+                    .ghost()
+                    .small()
+                    .tooltip("设置")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.settings_open = !this.settings_open;
+                        cx.notify();
+                    })),
+            );
 
         // 可拖拽双栏：侧栏（固定比例）+ 内容。
         let resizable = h_resizable("main-split")
             .child(
                 resizable_panel()
-                    .size(px(240.))
-                    .size_range(px(200.)..px(340.))
+                    .size(metrics.sidebar_width())
+                    .size_range(metrics.sidebar_min()..metrics.sidebar_max())
                     .child(sidebar),
             )
             .child(resizable_panel().child(right));
@@ -910,7 +946,7 @@ impl Render for Viewer {
             .child(div().flex_1().min_h_0().child(resizable))
             .child(status_bar);
         if self.settings_open {
-            root = root.child(self.settings_panel(cx));
+            root = root.child(self.settings_panel(&metrics, cx));
         }
         root
     }
