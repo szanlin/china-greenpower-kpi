@@ -1,0 +1,23 @@
+{
+  "version": "0.1.0",
+  "release_page": "https://github.com/szanlin/china-greenpower-kpi/releases/tag/v0.1.0",
+  "assets": {
+    "windows": {
+      "name": "WSPViewer_0.1.0_setup.exe",
+      "size": "7.2 MB",
+      "sha256": "0540093d246e8f40864590a0787f944950bf2f8052ab38d73f8bdaf675539cb8",
+      "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.1.0/WSPViewer_0.1.0_setup.exe"
+    },
+    "linux": {
+      "name": "wspviewer_0.1.0_amd64.deb",
+      "size": "10.7 MB",
+      "sha256": "e6644b331b997e836e6fd9e270faf886f14cfda80a3972d5733fff70ecacbee1",
+      "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.1.0/wspviewer_0.1.0_amd64.deb"
+    },
+    "checksums": {
+      "name": "SHA256SUMS",
+      "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.1.0/SHA256SUMS"
+    }
+  },
+  "notes": "Windows setup includes WSPViewer.exe and rules.db; Ubuntu package targets Ubuntu 24.04+."
+}

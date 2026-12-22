@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=WSPViewer
+Name[zh_CN]=双细则指标查看器
+Comment=各地区双细则考核指标桌面查看器（光伏 + 风电）
+Comment[en]=Offline viewer for China renewable-energy assessment indicators
+Exec=/usr/bin/WSPViewer
+Icon=wspviewer
+Terminal=false
+Categories=Office;Science;Utility;
+StartupNotify=true
+StartupWMClass=WSPViewer

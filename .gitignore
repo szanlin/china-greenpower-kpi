@@ -4,5 +4,6 @@
 power-ml
 *.db
 *.html
+!docs/*.html
 /specs/
 /extractor/

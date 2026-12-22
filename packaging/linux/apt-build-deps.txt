@@ -1,0 +1,9 @@
+build-essential
+pkg-config
+libxcb1-dev
+libxcb-xkb-dev
+libxkbcommon-dev
+libxkbcommon-x11-dev
+libfontconfig-dev
+libfreetype-dev
+libwayland-dev

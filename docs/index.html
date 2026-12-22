@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="WSPViewer 0.1.0：光伏与风电各地区双细则考核指标离线桌面查看器，支持 Windows 与 Ubuntu。">
+  <title>WSPViewer 0.1.0 — 双细则考核指标桌面查看器</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #eef3f4;
+      --surface: #ffffff;
+      --surface-2: #e2ecee;
+      --ink: #10222f;
+      --muted: #526b78;
+      --line: #c5d4d8;
+      --line-strong: #9fb6bd;
+      --accent: #0c6b78;
+      --accent-hover: #08535d;
+      --accent-ink: #ffffff;
+      --accent-soft: #d5e9ec;
+      --amber: #a95f1c;
+      --grid-line: rgba(12, 107, 120, .08);
+      --shadow: 0 16px 40px rgba(16, 34, 47, .09);
+      --font-sans: "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia, serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #0c171e;
+        --surface: #12222b;
+        --surface-2: #19303a;
+        --ink: #e6eff1;
+        --muted: #9bb2bb;
+        --line: #29434e;
+        --line-strong: #3e5c68;
+        --accent: #6ac7d1;
+        --accent-hover: #8bd8e0;
+        --accent-ink: #062026;
+        --accent-soft: #183b43;
+        --amber: #e0a25d;
+        --grid-line: rgba(106, 199, 209, .07);
+        --shadow: none;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-underline-offset: 3px; }
+    a:hover { color: var(--accent-hover); }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+    .skip-link {
+      position: absolute; left: 16px; top: -48px; z-index: 10;
+      background: var(--accent); color: var(--accent-ink);
+      padding: 8px 14px; border-radius: 4px; text-decoration: none;
+    }
+    .skip-link:focus { top: 12px; }
+    .wrap { width: min(1140px, calc(100% - 40px)); margin-inline: auto; }
+    .site-header { border-bottom: 1px solid var(--line); background: var(--paper); }
+    .header-row {
+      min-height: 68px; display: flex; align-items: center; justify-content: space-between;
+      gap: 20px; flex-wrap: wrap;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 700; letter-spacing: -.01em; }
+    .brand-mark { display: block; flex: none; color: var(--accent); }
+    .brand small { color: var(--muted); font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: .04em; }
+    .site-nav { display: flex; gap: 22px; flex-wrap: wrap; }
+    .site-nav a { color: var(--muted); text-decoration: none; font-size: 14px; }
+    .site-nav a:hover { color: var(--ink); }
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); }
+    .hero::before {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+      background-size: 32px 32px;
+      mask-image: linear-gradient(to bottom, rgba(0,0,0,.9), rgba(0,0,0,.15));
+    }
+    .hero-grid {
+      position: relative; display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
+      gap: clamp(32px, 5vw, 72px); align-items: center;
+      padding-block: clamp(52px, 7vw, 92px);
+    }
+    .eyebrow { margin: 0 0 16px; color: var(--accent); font-family: var(--font-mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
+    h1, h2 { font-family: var(--font-serif); font-weight: 700; text-wrap: balance; margin: 0; }
+    h1 { font-size: clamp(2.45rem, 5.2vw, 4.35rem); line-height: 1.12; letter-spacing: -.025em; }
+    h1 mark {
+      color: inherit; background: linear-gradient(transparent 64%, var(--accent-soft) 64%);
+      padding: 0 .04em;
+    }
+    .hero-copy { max-width: 47ch; margin: 22px 0 0; color: var(--muted); font-size: 17px; line-height: 1.78; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+    .button {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 44px; padding: 0 18px; border: 1px solid transparent; border-radius: 4px;
+      font: inherit; font-size: 14px; font-weight: 650; line-height: 1; text-decoration: none;
+      cursor: pointer; transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+    }
+    .button.primary { background: var(--accent); color: var(--accent-ink); }
+    .button.primary:hover { background: var(--accent-hover); color: var(--accent-ink); }
+    .button.ghost { border-color: var(--line-strong); color: var(--ink); background: transparent; }
+    .button.ghost:hover { border-color: var(--accent); color: var(--accent); background: var(--surface); }
+    .hero-meta { margin: 20px 0 0; display: flex; flex-wrap: wrap; gap: 8px 14px; color: var(--muted); font-family: var(--font-mono); font-size: 12px; }
+    .hero-meta span + span::before { content: "/"; margin-right: 14px; color: var(--line-strong); }
+    .ledger {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+      padding: 18px 18px 14px; box-shadow: var(--shadow); container-type: inline-size;
+    }
+    .ledger-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    .ledger-kicker { margin: 0; color: var(--accent); font-family: var(--font-mono); font-size: 11px; letter-spacing: .12em; }
+    .ledger-title { margin: 0; font-size: 14px; font-weight: 650; }
+    .coverage { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .coverage th, .coverage td { padding: 5px 6px; border-bottom: 1px dashed var(--line); text-align: left; }
+    .coverage thead th { color: var(--muted); font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: .06em; }
+    .coverage tbody tr:last-child td { border-bottom: 0; }
+    .coverage td:not(:first-child), .coverage th:not(:first-child) { width: 56px; text-align: center; }
+    .tick { color: var(--accent); font-size: 11px; line-height: 1; }
+    .ledger-foot { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+    .ledger-foot strong { color: var(--ink); font-weight: 650; }
+    .section { padding-block: clamp(56px, 7vw, 88px); border-bottom: 1px solid var(--line); }
+    .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 28px; }
+    .section-kicker { margin: 0 0 8px; color: var(--accent); font-family: var(--font-mono); font-size: 11px; letter-spacing: .13em; }
+    h2 { font-size: clamp(1.7rem, 3vw, 2.4rem); line-height: 1.2; letter-spacing: -.02em; }
+    .section-intro { max-width: 52ch; margin: 8px 0 0; color: var(--muted); font-size: 14.5px; }
+    .download-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
+    .download-card {
+      display: flex; flex-direction: column; gap: 14px; padding: 22px;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+      container-type: inline-size;
+    }
+    .platform { display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--accent); font-family: var(--font-mono); font-size: 11px; letter-spacing: .1em; }
+    .download-card h3 { margin: 0; font-size: 1.2rem; line-height: 1.35; }
+    .download-card > p { margin: 0; color: var(--muted); font-size: 14px; }
+    .file-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 0; font-size: 13px; }
+    .file-meta dt { color: var(--muted); }
+    .file-meta dd { margin: 0; font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+    .download-card footer { margin-top: auto; padding-top: 4px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .download-card footer .hint { color: var(--muted); font-size: 12px; }
+    .fineprint { margin: 18px 0 0; padding: 14px 16px; background: var(--surface-2); border-left: 3px solid var(--accent); font-size: 13px; color: var(--muted); }
+    .fineprint strong { color: var(--ink); }
+    code { font-family: var(--font-mono); font-size: .9em; }
+    .feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 28px; margin: 0; padding: 0; list-style: none; }
+    .feature-grid li { padding: 18px 0 20px; border-top: 2px solid var(--ink); }
+    .feature-grid .label { display: block; margin-bottom: 6px; color: var(--accent); font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .12em; }
+    .feature-grid h3 { margin: 0 0 6px; font-size: 1rem; }
+    .feature-grid p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.7; }
+    .data-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: clamp(28px, 5vw, 64px); align-items: start; }
+    .counts { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .counts caption { text-align: left; padding-bottom: 10px; color: var(--muted); font-size: 12px; }
+    .counts th, .counts td { padding: 10px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+    .counts thead th { color: var(--muted); font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: .08em; }
+    .counts td:last-child, .counts th:last-child { text-align: right; font-family: var(--font-mono); }
+    .provenance p { margin: 0 0 14px; color: var(--muted); font-size: 14px; line-height: 1.78; }
+    .provenance p:first-child { color: var(--ink); font-size: 15px; }
+    .provenance .callout { margin-top: 18px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); font-size: 13px; color: var(--muted); }
+    .provenance .callout strong { color: var(--amber); }
+    .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; counter-reset: step; }
+    .steps li { position: relative; padding: 20px 20px 20px 56px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; counter-increment: step; }
+    .steps li::before {
+      content: "0" counter(step); position: absolute; left: 18px; top: 18px;
+      color: var(--accent); font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+    }
+    .steps h3 { margin: 0 0 6px; font-size: 15px; }
+    .steps p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
+    pre { margin: 10px 0 0; padding: 10px 12px; background: var(--surface-2); border-radius: 4px; overflow-x: auto; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.6; color: var(--ink); }
+    .db-lookup { margin-top: 22px; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+    .db-lookup h3 { margin: 0 0 8px; font-size: 15px; }
+    .db-lookup p { margin: 0 0 8px; color: var(--muted); font-size: 13.5px; }
+    .db-lookup ol { margin: 8px 0 0; padding-left: 22px; color: var(--muted); font-size: 13px; line-height: 1.8; }
+    .db-lookup ol code { color: var(--ink); overflow-wrap: anywhere; }
+    .site-footer { padding-block: 30px; color: var(--muted); font-size: 13px; }
+    .footer-row { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: center; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 18px; }
+    .footer-links a { color: var(--muted); }
+    .footer-links a:hover { color: var(--ink); }
+    @container (min-width: 420px) {
+      .download-card footer { justify-content: space-between; }
+    }
+    @media (max-width: 900px) {
+      .hero-grid, .data-grid { grid-template-columns: 1fr; }
+      .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .steps { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .wrap { width: min(100% - 28px, 1140px); }
+      .header-row { padding-block: 12px; }
+      .site-nav { gap: 14px; }
+      .download-grid, .feature-grid { grid-template-columns: 1fr; }
+      h1 { font-size: clamp(2.1rem, 10.5vw, 2.8rem); }
+      .hero-copy { font-size: 15.5px; }
+      .button { flex: 1 1 100%; }
+      .ledger { padding: 14px 12px 12px; }
+      .coverage { font-size: 12px; }
+      .steps li { min-width: 0; }
+      pre { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
+  </style>
+  <script defer src="site.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="#top" aria-label="WSPViewer 首页">
+        <svg class="brand-mark" width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+          <rect x="1" y="1" width="24" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M8.5 1v24M17 1v24M1 8.5h24M1 17h24" stroke="currentColor" stroke-width="1" opacity=".55"/>
+          <rect x="9" y="9" width="7.5" height="7.5" fill="currentColor"/>
+        </svg>
+        <span>WSPViewer</span>
+        <small>v<span data-version>0.1.0</span></small>
+      </a>
+      <nav class="site-nav" aria-label="页面导航">
+        <a href="#download">下载</a>
+        <a href="#features">功能</a>
+        <a href="#data">数据</a>
+        <a href="#install">安装与启动</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="eyebrow">GPUI-KIT + SQLITE / WINDOWS &amp; UBUNTU</p>
+          <h1 id="hero-title">把双细则考点，<br>放回一张<mark>可查的桌面</mark>。</h1>
+          <p class="hero-copy">
+            覆盖光伏与风电 28 个区域、74 个场景、86 条考核指标，附带 30 份原文出处。
+            离线运行，不依赖浏览器或网络。
+          </p>
+          <div class="hero-actions">
+            <a class="button primary" href="https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.1.0/WSPViewer_0.1.0_setup.exe" data-asset-kind="windows">下载 Windows 安装包</a>
+            <a class="button ghost" href="https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.1.0/wspviewer_0.1.0_amd64.deb" data-asset-kind="linux">下载 Ubuntu .deb</a>
+          </div>
+          <p class="hero-meta">
+            <span>版本 <span data-version>0.1.0</span></span>
+            <span>Apache-2.0</span>
+            <span>离线只读数据库</span>
+          </p>
+        </div>
+
+        <aside class="ledger" aria-label="区域覆盖清单">
+          <div class="ledger-head">
+            <p class="ledger-kicker">COVERAGE LEDGER</p>
+            <p class="ledger-title">14 个区域 × 2 类能源</p>
+          </div>
+          <table class="coverage">
+            <caption class="sr-only">光伏与风电覆盖的 14 个省级区域</caption>
+            <thead>
+              <tr><th scope="col">区域</th><th scope="col">光伏</th><th scope="col">风电</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>华东·长三角</td><td><span class="tick" aria-label="已覆盖">●</span></td><td><span class="tick" aria-label="已覆盖">●</span></td></tr>
+              <tr><td>江苏</td><td><span class="tick" aria-label="已覆盖">●</span></td><td><span class="tick" aria-label="已覆盖">●</span></td></tr>
+              <tr><td>福建</td><td><span class="tick" aria-label="已覆盖">●</span></td><td><span class="tick" aria-label="已覆盖">●</span></td></tr>
+              <tr><td>华中</td><td><span class="tick" aria-label="已覆盖">●</span></td><td><span class="tick" aria-label="已覆盖">●</span></td></tr>
+              <tr><td>湖南</td><td><span class="tick" aria-label="已覆盖">●</span></td><td><span class="tick" aria-label="已覆盖">●</span></td></tr>
+              <tr><td>四川</td><td><span class="tick" aria-label="已覆盖">●</span></td><td><span class="tick" aria-label="已覆盖">●</span></td></tr>
+              <tr><td>华北</td><td><span class="tick" aria-label="已覆盖">●</span></td><td><span class="tick" aria-label="已覆盖">●</span></td></tr>
+              <tr><td>内蒙古（蒙西）</td><td><span class="tick" aria-label="已覆盖">●</span></td><td><span class="tick" aria-label="已覆盖">●</span></td></tr>
+              <tr><td>山西</td><td><span class="tick" aria-label="已覆盖">●</span></td><td><span class="tick" aria-label="已覆盖">●</span></td></tr>
+              <tr><td>山东</td><td><span class="tick" aria-label="已覆盖">●</span></td><td><span class="tick" aria-label="已覆盖">●</span></td></tr>
+              <tr><td>东北</td><td><span class="tick" aria-label="已覆盖">●</span></td><td><span class="tick" aria-label="已覆盖">●</span></td></tr>
+              <tr><td>西北</td><td><span class="tick" aria-label="已覆盖">●</span></td><td><span class="tick" aria-label="已覆盖">●</span></td></tr>
+              <tr><td>南方</td><td><span class="tick" aria-label="已覆盖">●</span></td><td><span class="tick" aria-label="已覆盖">●</span></td></tr>
+              <tr><td>西藏</td><td><span class="tick" aria-label="已覆盖">●</span></td><td><span class="tick" aria-label="已覆盖">●</span></td></tr>
+            </tbody>
+          </table>
+          <p class="ledger-foot"><strong>28 组</strong>区域场景组合 · <strong>74</strong> 个细分场景 · <strong>86</strong> 条指标</p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section" id="download" aria-labelledby="download-title">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">01 / DOWNLOADS</p>
+            <h2 id="download-title">按系统选择安装包</h2>
+          </div>
+          <p class="section-intro">安装包内已包含校验后的 <code>rules.db</code>；应用只读打开数据库，不会修改它。</p>
+        </div>
+
+        <div class="download-grid">
+          <article class="download-card" aria-labelledby="win-title">
+            <p class="platform">WINDOWS · NSIS</p>
+            <h3 id="win-title">Windows 10 / 11 64 位</h3>
+            <p>中文与英文安装界面，创建开始菜单与桌面快捷方式，可从“设置 → 应用”卸载。</p>
+            <dl class="file-meta">
+              <dt>安装包</dt><dd><span data-version>0.1.0</span> · <span data-size="windows">7.2 MB</span></dd>
+              <dt>文件名</dt><dd>WSPViewer_<span data-version>0.1.0</span>_setup.exe</dd>
+              <dt>主程序</dt><dd>WSPViewer.exe · 约 3.9 MiB</dd>
+              <dt>数据文件</dt><dd>rules.db（安装时随包写入程序目录）</dd>
+            </dl>
+            <footer>
+              <a class="button primary" href="https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.1.0/WSPViewer_0.1.0_setup.exe" data-asset-kind="windows">下载 Windows 安装包</a>
+              <span class="hint">需要 64 位 Windows</span>
+            </footer>
+          </article>
+
+          <article class="download-card" aria-labelledby="linux-title">
+            <p class="platform">UBUNTU · DEBIAN PACKAGE</p>
+            <h3 id="linux-title">Ubuntu 24.04+ x86-64</h3>
+            <p>原生 .deb 安装包，注册桌面入口与 hicolor 图标，数据库安装到系统数据目录。</p>
+            <dl class="file-meta">
+              <dt>安装包</dt><dd><span data-version>0.1.0</span> · <span data-size="linux">10.7 MB</span></dd>
+              <dt>文件名</dt><dd>wspviewer_<span data-version>0.1.0</span>_amd64.deb</dd>
+              <dt>运行依赖</dt><dd>GLIBC ≥ 2.39、X11/XKB、EGL/GL、Vulkan 驱动</dd>
+              <dt>数据文件</dt><dd>/usr/share/wspviewer/rules.db</dd>
+            </dl>
+            <footer>
+              <a class="button primary" href="https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.1.0/wspviewer_0.1.0_amd64.deb" data-asset-kind="linux">下载 Ubuntu .deb</a>
+              <span class="hint">仅验证 Ubuntu 24.04</span>
+            </footer>
+          </article>
+        </div>
+
+        <p class="fineprint" data-release-note aria-live="polite">
+          <strong>发布状态：</strong>当前页面版本 <span data-version>0.1.0</span>。下载按钮指向本仓库 GitHub Release 的 v0.1.0 资产；若返回 404，说明该版本 Release 资产尚未上传，请前往
+          <a href="https://github.com/szanlin/china-greenpower-kpi/releases" data-release-page>GitHub Releases</a>
+          确认，或按 README 本地构建。校验文件：<a href="https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.1.0/SHA256SUMS" data-asset-kind="checksums">SHA256SUMS</a>。
+        </p>
+      </div>
+    </section>
+
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">02 / WHAT IT DOES</p>
+            <h2 id="features-title">为查阅考核条款而做的桌面工具</h2>
+          </div>
+          <p class="section-intro">界面保持原有布局：省份地图在左上、指标卡在右上，下方区域可换行滚动。</p>
+        </div>
+        <ul class="feature-grid">
+          <li>
+            <span class="label">MAP + METRIC</span>
+            <h3>省级地图与指标卡</h3>
+            <p>内嵌简化省份地图，启动解码一次；右侧指标卡与下方详情卡同步显示当前选择。</p>
+          </li>
+          <li>
+            <span class="label">PV / WIND</span>
+            <h3>光伏与风电双视角</h3>
+            <p>14 个区域各维护一套光伏与风电场景，合计 28 组区域能源组合、86 条指标。</p>
+          </li>
+          <li>
+            <span class="label">FTS5 SEARCH</span>
+            <h3>全文检索 Ctrl+K</h3>
+            <p>任意焦点下按 Ctrl+K 聚焦搜索框，SQLite FTS5 匹配指标、场景与地区；Esc 清空。</p>
+          </li>
+          <li>
+            <span class="label">THRESHOLDS</span>
+            <h3>阈值与免考条件</h3>
+            <p>解析考核值 HTML 的阈值语义，同屏展示考核方式、免考条件与引用来源。</p>
+          </li>
+          <li>
+            <span class="label">SOURCES</span>
+            <h3>原文出处与官方链接</h3>
+            <p>每条指标关联文档名与页码（0 基存储、展示时 +1）；区域侧栏提供 16 条官方文件链接。</p>
+          </li>
+          <li>
+            <span class="label">OFFLINE</span>
+            <h3>离线只读与本地设置</h3>
+            <p>SQLite 以只读模式打开，不写数据库、不依赖网络；字体与字号设置保存在本机配置目录。</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" id="data" aria-labelledby="data-title">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">03 / DATA</p>
+            <h2 id="data-title">数据规模与来源边界</h2>
+          </div>
+          <p class="section-intro">以下是当前发布包内 <code>rules.db</code> 的实测计数，不是宣传性估算。</p>
+        </div>
+        <div class="data-grid">
+          <table class="counts">
+            <caption>rules.db 内容清单（v0.1.0 发布包）</caption>
+            <thead><tr><th scope="col">对象</th><th scope="col">数量</th></tr></thead>
+            <tbody>
+              <tr><td>区域（光伏 14 / 风电 14）</td><td>28</td></tr>
+              <tr><td>场景</td><td>74</td></tr>
+              <tr><td>考核指标</td><td>86</td></tr>
+              <tr><td>原文文档</td><td>30</td></tr>
+              <tr><td>指标与原文页码关联</td><td>159</td></tr>
+              <tr><td>区域官方文件链接</td><td>16</td></tr>
+              <tr><td>FTS 索引文档</td><td>86</td></tr>
+            </tbody>
+          </table>
+          <div class="provenance">
+            <p>数据库由本地提取流程从公开的双细则考核文件整理而成，仓库源码不提交 <code>rules.db</code>。</p>
+            <p>发布工作流通过 <code>WSP_DB_PATH</code> 注入数据库并执行完整性与计数校验；本地打包脚本在根目录缺少 <code>rules.db</code> 时会直接失败，不会生成空壳安装包。</p>
+            <p class="callout"><strong>使用边界：</strong>指标、阈值和免考条件仅用于查阅与内部核对，最终执行口径以官方发布的原文为准。请结合应用内“引用来源”和区域官方链接复核。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="install" aria-labelledby="install-title">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">04 / INSTALL &amp; RUN</p>
+            <h2 id="install-title">安装、启动与数据库定位</h2>
+          </div>
+          <p class="section-intro">图形界面需要可用的 X11/XCB 与 EGL/GL 环境；WSL 下请使用 Xvfb 或桌面会话验证。</p>
+        </div>
+        <ol class="steps">
+          <li>
+            <h3>Windows</h3>
+            <p>运行 <code>WSPViewer_<span data-version>0.1.0</span>_setup.exe</code>，按向导安装；安装完成后从开始菜单启动。</p>
+          </li>
+          <li>
+            <h3>Ubuntu</h3>
+            <p>执行安装命令，然后从应用菜单启动 <code>WSPViewer</code>，或直接运行 <code>WSPViewer</code>。</p>
+            <pre><code>sudo apt install ./wspviewer_0.1.0_amd64.deb</code></pre>
+          </li>
+          <li>
+            <h3>显式指定数据库</h3>
+            <p>需要查看其他数据库时，传入 <code>--db</code>；显式路径不会被默认搜索替换。</p>
+            <pre><code>WSPViewer --db /path/to/rules.db</code></pre>
+          </li>
+        </ol>
+        <div class="db-lookup">
+          <h3>未指定 --db 时的查找顺序</h3>
+          <p>按以下顺序找到第一个存在的文件即停止：</p>
+          <ol>
+            <li>当前工作目录的 <code>rules.db</code></li>
+            <li>可执行文件同目录的 <code>rules.db</code></li>
+            <li>可执行文件同目录 <code>data/rules.db</code></li>
+            <li>Linux：<code>/usr/share/wspviewer/rules.db</code>、<code>/usr/lib/wspviewer/rules.db</code></li>
+            <li>Windows：<code>%PROGRAMDATA%/WSPViewer/rules.db</code></li>
+          </ol>
+          <p>找不到时，应用会列出实际搜索过的路径；Windows 弹出原生错误对话框，Linux 输出到标准错误。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <span>WSPViewer <span data-version>0.1.0</span> · Apache-2.0 · Allen Chen</span>
+      <nav class="footer-links" aria-label="相关链接">
+        <a href="https://github.com/szanlin/china-greenpower-kpi">GitHub 仓库</a>
+        <a href="https://github.com/szanlin/china-greenpower-kpi/issues">问题反馈</a>
+        <a href="https://github.com/szanlin/china-greenpower-kpi/releases" data-release-page>Releases</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
