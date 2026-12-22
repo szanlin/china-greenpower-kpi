@@ -64,16 +64,19 @@ jobs:
 
       - name: Provision and validate rules.db
         env:
-          WSP_DB_BASE64: ${{ secrets.WSP_DB_BASE64 }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          WSP_DB_SHA256: 0d9fc5b5f53a2829a6212a98f92f784ebd8938187e75167955f00bd42dcfb043
         run: |
-          if [ -n "$WSP_DB_BASE64" ]; then
-            printf '%s' "$WSP_DB_BASE64" | base64 --decode > rules.db
-            echo "Provisioned rules.db from WSP_DB_BASE64 secret."
-          elif [ -f rules.db ]; then
+          if [ -f rules.db ]; then
             echo "Using checked-out rules.db."
           else
-            echo "::error::rules.db is required. Add the WSP_DB_BASE64 repository secret (base64-encoded rules.db) or commit it under rules.db." >&2
-            exit 1
+            WSP_DB_URL="https://github.com/szanlin/china-greenpower-kpi/releases/download/wsp-data-v${RELEASE_VERSION}/rules.db.gz"
+            echo "Downloading compressed rules.db from the repository data release."
+            curl --fail --location --silent --show-error --retry 3 \
+              "$WSP_DB_URL" --output /tmp/rules.db.gz
+            printf '%s  %s\n' "$WSP_DB_SHA256" /tmp/rules.db.gz | sha256sum --check --status
+            gzip --decompress --stdout /tmp/rules.db.gz > rules.db
+            echo "Provisioned rules.db from $WSP_DB_URL"
           fi
           python3 packaging/validate-db.py rules.db
 

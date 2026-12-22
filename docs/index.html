@@ -410,7 +410,7 @@
           </table>
           <div class="provenance">
             <p>数据库由本地提取流程从公开的双细则考核文件整理而成，仓库源码不提交 <code>rules.db</code>。</p>
-            <p>发布工作流通过 <code>WSP_DB_PATH</code> 注入数据库并执行完整性与计数校验；本地打包脚本在根目录缺少 <code>rules.db</code> 时会直接失败，不会生成空壳安装包。</p>
+            <p>发布工作流从 <code>wsp-data-v&lt;version&gt;</code> 数据 Release 下载并校验 <code>rules.db.gz</code> 后执行完整性与计数校验；本地打包脚本在根目录缺少 <code>rules.db</code> 时会直接失败，不会生成空壳安装包。</p>
             <p class="callout"><strong>使用边界：</strong>指标、阈值和免考条件仅用于查阅与内部核对，最终执行口径以官方发布的原文为准。请结合应用内“引用来源”和区域官方链接复核。</p>
           </div>
         </div>

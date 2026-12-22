@@ -24,7 +24,7 @@ GitHub Releases：<https://github.com/szanlin/china-greenpower-kpi/releases>
 | Windows 10/11 64 位 | `WSPViewer_0.2.0_setup.exe` | NSIS 安装程序，含中文/英文界面、开始菜单与桌面快捷方式 |
 | Ubuntu 24.04+ x86-64 | `wspviewer_0.2.0_amd64.deb` | 原生 .deb，含桌面入口、图标与系统数据目录数据库 |
 
-发布包内包含经校验的 `rules.db`。仓库源码不提交 `rules.db`，由发布工作流通过 `WSP_DB_BASE64` secret 注入后校验、打包。
+发布包内包含经校验的 `rules.db`。仓库源码不提交 `rules.db`，由发布工作流从 `wsp-data-v<version>` 数据 Release 下载压缩后的 `rules.db.gz`，校验 SHA-256 后解压并验证打包。
 
 发布资产尚未上传时，上述下载链接会返回 404；可按照下方“本地构建”生成安装包。
 
@@ -112,9 +112,9 @@ WSP_DB_PATH="$PWD/rules.db" bash packaging/build-all.sh
 
 ## 自动化与 GitHub Pages
 
-- `.github/workflows/release.yml`：在推送 `v*` 标签或手动触发时，安装依赖、校验并注入 `rules.db`、运行测试、构建 Linux/Windows 二进制与安装包，并发布 GitHub Release。仓库需配置 `WSP_DB_BASE64`（base64 编码的 `rules.db`）secret。
+- `.github/workflows/release.yml`：在推送 `v*` 标签或手动触发时，安装依赖、从 `wsp-data-v<version>` 数据 Release 下载并校验 `rules.db.gz`、运行测试、构建 Linux/Windows 二进制与安装包，并发布 GitHub Release。
 - `docs/index.html`、`docs/site.js`、`docs/versions.json`：版本下载页。启用 GitHub Pages（Deploy from branch: `main` / `/docs`）后，页面会优先读取 `versions.json`，并尝试通过 GitHub API 同步最新 Release 链接；接口失败时保留本地版本链接。
-- 发布前需确认：仓库 Actions 已启用、`WSP_DB_BASE64` secret 已配置、GitHub Pages 已设置为 `main` 分支 `docs/` 目录。
+- 发布前需确认：仓库 Actions 已启用、当前版本对应的 `wsp-data-v<version>` 数据 Release 已上传 `rules.db.gz`、GitHub Pages 已设置为 `main` 分支 `docs/` 目录。
 
 ## 许可
 
