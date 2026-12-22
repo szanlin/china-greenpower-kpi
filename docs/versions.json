@@ -5,7 +5,7 @@
     "windows": {
       "name": "WSPViewer_0.1.0_setup.exe",
       "size": "7.2 MB",
-      "sha256": "0540093d246e8f40864590a0787f944950bf2f8052ab38d73f8bdaf675539cb8",
+      "sha256": "a62f6bcc6cae1b47176618ad150d18af91c94b6e1ed4f2fe7e22ab9496fb3c56",
       "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.1.0/WSPViewer_0.1.0_setup.exe"
     },
     "linux": {
