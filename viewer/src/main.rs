@@ -26,7 +26,7 @@ mod settings;
 
 use gpui_kit::component::theme::Theme;
 use gpui_kit::prelude::*;
-use gpui_kit::{WindowBounds, WindowOptions, hsla, px, size};
+use gpui_kit::{hsla, px, rgb, size, WindowBounds, WindowOptions};
 
 use model::Store;
 
@@ -96,6 +96,11 @@ fn main() {
                 theme.colors.link_active = accent_active;
                 theme.colors.selection = hsla(0.6159, 0.725, 0.529, 0.18);
                 theme.colors.list_active = hsla(0.6159, 0.725, 0.529, 0.12);
+
+                // 语义状态色：阈值红（#c52c32）与 danger 保持同一来源。
+                theme.colors.red = rgb(0xc52c32).into();
+                theme.colors.danger = rgb(0xc52c32).into();
+                theme.colors.danger_foreground = white;
 
                 // 次级表面（Tag / segmented 轨道）
                 theme.colors.secondary = hsla(0.61, 0.28, 0.95, 1.);
@@ -215,7 +220,11 @@ fn default_db_candidates(cwd: &Path, exe_dir: Option<&Path>) -> Vec<PathBuf> {
     candidates
 }
 
-fn resolve_db_path(request: DbRequest, cwd: &Path, exe_dir: Option<&Path>) -> Result<PathBuf, String> {
+fn resolve_db_path(
+    request: DbRequest,
+    cwd: &Path,
+    exe_dir: Option<&Path>,
+) -> Result<PathBuf, String> {
     match request {
         DbRequest::Explicit(path) => Ok(path),
         DbRequest::Default => {
@@ -239,7 +248,10 @@ fn resolve_db_path(request: DbRequest, cwd: &Path, exe_dir: Option<&Path>) -> Re
 #[cfg(target_os = "windows")]
 fn report_startup_error(message: &str) {
     eprintln!("{message}");
-    let title: Vec<u16> = "WSPViewer".encode_utf16().chain(std::iter::once(0)).collect();
+    let title: Vec<u16> = "WSPViewer"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
     let body: Vec<u16> = message.encode_utf16().chain(std::iter::once(0)).collect();
     #[link(name = "user32")]
     extern "system" {
@@ -263,7 +275,7 @@ fn report_startup_error(message: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{DbRequest, default_db_candidates, parse_db_request, resolve_db_path};
+    use super::{default_db_candidates, parse_db_request, resolve_db_path, DbRequest};
     use std::path::{Path, PathBuf};
 
     fn args(items: &[&str]) -> Vec<String> {
@@ -281,8 +293,14 @@ mod tests {
         assert_eq!(parse_db_request(args(&["c.db"])), explicit("c.db"));
         assert_eq!(parse_db_request(args(&[])), DbRequest::Default);
         assert_eq!(parse_db_request(args(&["--db"])), DbRequest::Default);
-        assert_eq!(parse_db_request(args(&["--verbose", "d.db"])), explicit("d.db"));
-        assert_eq!(parse_db_request(args(&["--db", "e.db", "f.db"])), explicit("e.db"));
+        assert_eq!(
+            parse_db_request(args(&["--verbose", "d.db"])),
+            explicit("d.db")
+        );
+        assert_eq!(
+            parse_db_request(args(&["--db", "e.db", "f.db"])),
+            explicit("e.db")
+        );
     }
 
     #[test]

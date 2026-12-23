@@ -4,7 +4,7 @@
 //! 一起按 `font_size / 16` 缩放；窗口变窄时地图卡片与搜索框按可用宽度
 //! 收敛，宽屏下正文仍保持居中的编辑栏宽度。
 
-use gpui_kit::{Pixels, Size, px};
+use gpui_kit::{px, Pixels, Size};
 
 /// 基准字号（px）。
 pub const BASE_FONT_SIZE: f32 = 16.0;
@@ -110,9 +110,9 @@ impl LayoutMetrics {
 
     /// 搜索框随右侧内容宽度收敛，窄窗口下给能源 Tab 留出空间。
     pub fn search_width(&self) -> Pixels {
-        let right_inner = (self.viewport_width - SIDEBAR_WIDTH * self.scale
-            - 2.0 * CONTENT_PADDING * self.scale)
-            .max(0.0);
+        let right_inner =
+            (self.viewport_width - SIDEBAR_WIDTH * self.scale - 2.0 * CONTENT_PADDING * self.scale)
+                .max(0.0);
         let cap = (right_inner - 200.0 * self.scale).max(160.0 * self.scale);
         px((SEARCH_WIDTH * self.scale).min(cap))
     }
@@ -123,9 +123,7 @@ impl LayoutMetrics {
 
     /// 按默认侧栏估算内容区可用宽度（不含内容区内边距）。
     pub fn content_available_width(&self) -> f32 {
-        (self.viewport_width
-            - SIDEBAR_WIDTH * self.scale
-            - 2.0 * CONTENT_PADDING * self.scale)
+        (self.viewport_width - SIDEBAR_WIDTH * self.scale - 2.0 * CONTENT_PADDING * self.scale)
             .max(0.0)
     }
 

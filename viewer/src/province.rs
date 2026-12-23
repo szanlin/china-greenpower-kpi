@@ -6,11 +6,11 @@
 //! 259 个低纬多边形与 21 条南海界线单独保存在 inset 数据中。
 //! 二进制布局（小端）见 `decode()`。
 
-use gpui_kit::component::{h_flex, v_flex, theme::Theme};
+use gpui_kit::component::{h_flex, theme::Theme, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Bounds, ContentMask, FontWeight, Hsla, Path, PathBuilder, Pixels, Window, canvas,
-    div, fill, hsla, point, px, size,
+    canvas, div, fill, point, px, size, AnyElement, Bounds, ContentMask, FontWeight, Hsla, Path,
+    PathBuilder, Pixels, Window,
 };
 
 use crate::layout::LayoutMetrics;
@@ -27,13 +27,112 @@ const MAIN_BOUNDS: (f32, f32, f32, f32) = (73.0, 17.5, 136.0, 54.0);
 /// 南海 inset 经纬度窗口。
 const SOUTH_BOUNDS: (f32, f32, f32, f32) = (106.0, 2.5, 123.5, 24.0);
 
+/// 地图数据可视化调色板。
+///
+/// 地图填充色本身是数据可视化语义（适用/不适用/界线），不属于界面 chrome，
+/// 因此集中在此处按明暗主题给出两套经审计的取值（见 specs.md §9）：
+/// 亮色沿用原浅蓝底，暗色切换为深蓝灰底；其余非地图 UI 一律 `theme.*`。
+pub(crate) mod map_palette {
+    use gpui_kit::{hsla, Hsla};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static DARK: AtomicBool = AtomicBool::new(false);
+
+    fn dark() -> bool {
+        DARK.load(Ordering::Relaxed)
+    }
+
+    /// 渲染入口按当前主题同步一次明暗状态。地图绘制闭包拿不到主题模式，
+    /// 用进程内 hint 传递；值随主题切换更新，与窗口刷新同帧生效。
+    pub fn sync_dark_hint(is_dark: bool) {
+        DARK.store(is_dark, Ordering::Relaxed);
+    }
+
+    /// 能源主色：光伏蓝 / 风电青，明暗各一档（暗色提亮保证对比度）。
+    pub fn selected(energy: &str) -> Hsla {
+        if energy == "wind" {
+            hsla(0.54, 0.68, if dark() { 0.62 } else { 0.50 }, 1.0)
+        } else {
+            hsla(0.6159, 0.725, if dark() { 0.62 } else { 0.50 }, 1.0)
+        }
+    }
+
+    pub fn badge(energy: &str) -> Hsla {
+        if energy == "wind" {
+            hsla(0.54, 0.68, if dark() { 0.58 } else { 0.46 }, 1.0)
+        } else {
+            hsla(0.6159, 0.725, if dark() { 0.58 } else { 0.50 }, 1.0)
+        }
+    }
+    pub fn unselected_fill() -> Hsla {
+        if dark() {
+            hsla(0.61, 0.22, 0.22, 1.0)
+        } else {
+            hsla(0.61, 0.30, 0.955, 1.0)
+        }
+    }
+    pub fn unselected_stroke() -> Hsla {
+        if dark() {
+            hsla(0.61, 0.20, 0.34, 1.0)
+        } else {
+            hsla(0.61, 0.22, 0.80, 1.0)
+        }
+    }
+    pub fn boundary() -> Hsla {
+        hsla(0.61, 0.25, if dark() { 0.62 } else { 0.50 }, 0.90)
+    }
+    pub fn canvas_fill() -> Hsla {
+        if dark() {
+            hsla(0.61, 0.24, 0.17, 1.0)
+        } else {
+            hsla(0.61, 0.30, 0.975, 1.0)
+        }
+    }
+    pub fn inset_fill() -> Hsla {
+        if dark() {
+            hsla(0.61, 0.24, 0.20, 1.0)
+        } else {
+            hsla(0.61, 0.30, 0.99, 1.0)
+        }
+    }
+}
+
 /// 34 个省级行政区全称（与 `geo_province.geojson` 的 `name` 字段一致）。
 const PROVINCE_NAMES: [&str; 34] = [
-    "河南省", "浙江省", "海南省", "台湾省", "甘肃省", "湖北省", "天津市", "内蒙古自治区",
-    "广西壮族自治区", "江苏省", "山东省", "北京市", "西藏自治区", "青海省", "重庆市",
-    "澳门特别行政区", "吉林省", "福建省", "广东省", "上海市", "江西省", "香港特别行政区",
-    "黑龙江省", "山西省", "云南省", "四川省", "安徽省", "宁夏回族自治区", "辽宁省", "湖南省",
-    "陕西省", "河北省", "新疆维吾尔自治区", "贵州省",
+    "河南省",
+    "浙江省",
+    "海南省",
+    "台湾省",
+    "甘肃省",
+    "湖北省",
+    "天津市",
+    "内蒙古自治区",
+    "广西壮族自治区",
+    "江苏省",
+    "山东省",
+    "北京市",
+    "西藏自治区",
+    "青海省",
+    "重庆市",
+    "澳门特别行政区",
+    "吉林省",
+    "福建省",
+    "广东省",
+    "上海市",
+    "江西省",
+    "香港特别行政区",
+    "黑龙江省",
+    "山西省",
+    "云南省",
+    "四川省",
+    "安徽省",
+    "宁夏回族自治区",
+    "辽宁省",
+    "湖南省",
+    "陕西省",
+    "河北省",
+    "新疆维吾尔自治区",
+    "贵州省",
 ];
 
 #[derive(Clone, Debug)]
@@ -389,100 +488,106 @@ fn paint_map(
     let main_projection = Projection::new(MAIN_BOUNDS, main_bounds);
     let inset_projection = Projection::new(SOUTH_BOUNDS, inset_bounds);
 
-    let selected_color = if energy == "wind" {
-        hsla(0.54, 0.68, 0.50, 1.0)
-    } else {
-        hsla(0.6159, 0.725, 0.50, 1.0)
-    };
-    let unselected_fill = hsla(0.61, 0.30, 0.955, 1.0);
-    let unselected_stroke = hsla(0.61, 0.22, 0.80, 1.0);
+    let selected_color = map_palette::selected(energy);
+    let unselected_fill = map_palette::unselected_fill();
+    let unselected_stroke = map_palette::unselected_stroke();
     let selected_fill = selected_color.opacity(0.82);
     let selected_stroke = selected_color;
-    let border_color = hsla(0.61, 0.25, 0.50, 0.90);
+    let border_color = map_palette::boundary();
 
     // 画布底 + 主图内容（裁剪到 main_bounds 内）。
-    window.paint_quad(fill(bounds, hsla(0.61, 0.30, 0.975, 1.0)));
-    window.with_content_mask(Some(ContentMask { bounds: main_bounds }), |window| {
-        paint_grid(
-            window,
-            main_projection,
-            main_bounds,
-            MAIN_BOUNDS,
-            10.0,
-            theme,
-            scale,
-        );
-        // 先画未选中省份，再画选中省份，确保高亮图层在最上方。
-        for pass_selected in [false, true] {
-            for province in &data.provinces {
-                if province.main.is_empty() {
-                    continue;
+    window.paint_quad(fill(bounds, map_palette::canvas_fill()));
+    window.with_content_mask(
+        Some(ContentMask {
+            bounds: main_bounds,
+        }),
+        |window| {
+            paint_grid(
+                window,
+                main_projection,
+                main_bounds,
+                MAIN_BOUNDS,
+                10.0,
+                theme,
+                scale,
+            );
+            // 先画未选中省份，再画选中省份，确保高亮图层在最上方。
+            for pass_selected in [false, true] {
+                for province in &data.provinces {
+                    if province.main.is_empty() {
+                        continue;
+                    }
+                    let is_selected = selected.contains(&province.name.as_str());
+                    if is_selected != pass_selected {
+                        continue;
+                    }
+                    let (fill_color, stroke_color) = if is_selected {
+                        (selected_fill, selected_stroke)
+                    } else {
+                        (unselected_fill, unselected_stroke)
+                    };
+                    for path in build_polygons(main_projection, &province.main) {
+                        window.paint_path(path, fill_color);
+                    }
+                    paint_outlines(
+                        window,
+                        main_projection,
+                        &province.main,
+                        stroke_color,
+                        0.75 * scale,
+                    );
                 }
-                let is_selected = selected.contains(&province.name.as_str());
-                if is_selected != pass_selected {
-                    continue;
-                }
-                let (fill_color, stroke_color) = if is_selected {
-                    (selected_fill, selected_stroke)
-                } else {
-                    (unselected_fill, unselected_stroke)
-                };
-                for path in build_polygons(main_projection, &province.main) {
-                    window.paint_path(path, fill_color);
-                }
-                paint_outlines(
-                    window,
-                    main_projection,
-                    &province.main,
-                    stroke_color,
-                    0.75 * scale,
-                );
             }
-        }
-    });
+        },
+    );
 
     // 南海诸岛 inset：独立裁剪，避免溢出到主图。
-    window.paint_quad(fill(inset_bounds, hsla(0.61, 0.30, 0.99, 1.0)));
-    window.with_content_mask(Some(ContentMask { bounds: inset_bounds }), |window| {
-        paint_grid(
-            window,
-            inset_projection,
-            inset_bounds,
-            SOUTH_BOUNDS,
-            5.0,
-            theme,
-            scale,
-        );
-        for pass_selected in [false, true] {
-            for province in &data.provinces {
-                if province.south.is_empty() {
-                    continue;
+    window.paint_quad(fill(inset_bounds, map_palette::inset_fill()));
+    window.with_content_mask(
+        Some(ContentMask {
+            bounds: inset_bounds,
+        }),
+        |window| {
+            paint_grid(
+                window,
+                inset_projection,
+                inset_bounds,
+                SOUTH_BOUNDS,
+                5.0,
+                theme,
+                scale,
+            );
+            for pass_selected in [false, true] {
+                for province in &data.provinces {
+                    if province.south.is_empty() {
+                        continue;
+                    }
+                    let is_selected = selected.contains(&province.name.as_str());
+                    if is_selected != pass_selected {
+                        continue;
+                    }
+                    let (fill_color, stroke_color) = if is_selected {
+                        (selected_fill, selected_stroke)
+                    } else {
+                        (unselected_fill, unselected_stroke)
+                    };
+                    for path in build_polygons(inset_projection, &province.south) {
+                        window.paint_path(path, fill_color);
+                    }
+                    paint_outlines(
+                        window,
+                        inset_projection,
+                        &province.south,
+                        stroke_color,
+                        0.6 * scale,
+                    );
                 }
-                let is_selected = selected.contains(&province.name.as_str());
-                if is_selected != pass_selected {
-                    continue;
-                }
-                let (fill_color, stroke_color) = if is_selected {
-                    (selected_fill, selected_stroke)
-                } else {
-                    (unselected_fill, unselected_stroke)
-                };
-                for path in build_polygons(inset_projection, &province.south) {
-                    window.paint_path(path, fill_color);
-                }
-                paint_outlines(
-                    window,
-                    inset_projection,
-                    &province.south,
-                    stroke_color,
-                    0.6 * scale,
-                );
             }
-        }
-        for path in build_borders(inset_projection, &data.borders) {
-            window.paint_path(path, border_color);
-        }
-    });
+            for path in build_borders(inset_projection, &data.borders) {
+                window.paint_path(path, border_color);
+            }
+        },
+    );
     // inset 边框。
     let mut frame = PathBuilder::stroke(px(1.0 * scale));
     let ix0 = inset_bounds.origin.x.as_f32();
@@ -516,7 +621,10 @@ fn paint_grid(
         let x = projection.origin_x + lon * projection.scale;
         let mut builder = PathBuilder::stroke(stroke);
         builder.move_to(point(px(x), px(bounds.origin.y.as_f32())));
-        builder.line_to(point(px(x), px(bounds.origin.y.as_f32() + bounds.size.height.as_f32())));
+        builder.line_to(point(
+            px(x),
+            px(bounds.origin.y.as_f32() + bounds.size.height.as_f32()),
+        ));
         if let Ok(path) = builder.build() {
             window.paint_path(path, color);
         }
@@ -527,7 +635,10 @@ fn paint_grid(
         let y = projection.origin_y - lat * projection.scale;
         let mut builder = PathBuilder::stroke(stroke);
         builder.move_to(point(px(bounds.origin.x.as_f32()), px(y)));
-        builder.line_to(point(px(bounds.origin.x.as_f32() + bounds.size.width.as_f32()), px(y)));
+        builder.line_to(point(
+            px(bounds.origin.x.as_f32() + bounds.size.width.as_f32()),
+            px(y),
+        ));
         if let Ok(path) = builder.build() {
             window.paint_path(path, color);
         }
@@ -576,11 +687,7 @@ pub fn infographic_card(
     let labels = applicability_labels(region.applicability.as_deref());
     let count = selected.len();
     let energy_name = if energy == "wind" { "风电" } else { "光伏" };
-    let energy_color = if energy == "wind" {
-        hsla(0.54, 0.68, 0.46, 1.0)
-    } else {
-        hsla(0.6159, 0.725, 0.50, 1.0)
-    };
+    let energy_color = map_palette::badge(energy);
 
     let mut card = v_flex()
         .w_full()
@@ -655,7 +762,12 @@ pub fn infographic_card(
     card = card.child(map_el);
 
     // 图例 + 省份标签（窄栏允许换行）。
-    let mut legend = h_flex().w_full().items_center().flex_wrap().gap_x_3().gap_y_1();
+    let mut legend = h_flex()
+        .w_full()
+        .items_center()
+        .flex_wrap()
+        .gap_x_3()
+        .gap_y_1();
     legend = legend
         .child(
             h_flex()
@@ -682,9 +794,9 @@ pub fn infographic_card(
                     div()
                         .size(metrics.px(8.))
                         .rounded(metrics.px(2.))
-                        .bg(hsla(0.61, 0.30, 0.955, 1.0))
+                        .bg(map_palette::unselected_fill())
                         .border_1()
-                        .border_color(hsla(0.61, 0.22, 0.80, 1.0)),
+                        .border_color(map_palette::unselected_stroke()),
                 )
                 .child(
                     div()
@@ -701,13 +813,13 @@ pub fn infographic_card(
                     div()
                         .w(metrics.px(10.))
                         .h(metrics.px(1.5))
-                        .bg(hsla(0.61, 0.25, 0.50, 0.90)),
+                        .bg(map_palette::boundary()),
                 )
                 .child(
                     div()
                         .text_size(metrics.px(11.))
                         .text_color(theme.muted_foreground)
-                        .child("南海诸岛 / 界线（右侧 inset）"),
+                        .child("区域界线（含南海诸岛）"),
                 ),
         );
     card = card.child(legend);
@@ -781,9 +893,18 @@ mod tests {
             .flat_map(|poly| poly.rings.iter())
             .map(|ring| ring.points.len())
             .sum();
-        assert!(total_main > 5000, "main map should keep meaningful detail, got {total_main}");
-        assert!(total_south > 500, "south sea inset should keep detail, got {total_south}");
-        assert!(!map.borders.is_empty(), "nine-dash border lines should be present");
+        assert!(
+            total_main > 5000,
+            "main map should keep meaningful detail, got {total_main}"
+        );
+        assert!(
+            total_south > 500,
+            "south sea inset should keep detail, got {total_south}"
+        );
+        assert!(
+            !map.borders.is_empty(),
+            "nine-dash border lines should be present"
+        );
     }
 
     #[test]
@@ -800,9 +921,7 @@ mod tests {
         let mengxi = applicable_provinces(Some("内蒙古自治区蒙西电网范围"));
         assert_eq!(mengxi, vec!["内蒙古自治区"]);
 
-        let mengdong = applicable_provinces(Some(
-            "辽宁省、吉林省、黑龙江省、内蒙古自治区（蒙东）",
-        ));
+        let mengdong = applicable_provinces(Some("辽宁省、吉林省、黑龙江省、内蒙古自治区（蒙东）"));
         assert_eq!(mengdong.last().copied(), Some("内蒙古自治区"));
 
         assert!(applicable_provinces(None).is_empty());
@@ -811,11 +930,13 @@ mod tests {
 
     #[test]
     fn map_regions_do_not_overlap_and_keep_inset_visible() {
-        for (font, viewport) in [(12.0, (1440.0, 900.0)), (16.0, (1440.0, 900.0)), (20.0, (1440.0, 900.0)), (16.0, (900.0, 640.0))] {
-            let m = LayoutMetrics::from_viewport(
-                size(px(viewport.0), px(viewport.1)),
-                font,
-            );
+        for (font, viewport) in [
+            (12.0, (1440.0, 900.0)),
+            (16.0, (1440.0, 900.0)),
+            (20.0, (1440.0, 900.0)),
+            (16.0, (900.0, 640.0)),
+        ] {
+            let m = LayoutMetrics::from_viewport(size(px(viewport.0), px(viewport.1)), font);
             let scale = m.scale();
             for width in [256.0_f32, 328.0, 360.0, 450.0] {
                 let card_width = width * scale;
@@ -840,7 +961,10 @@ mod tests {
                     (121.0 / QUANT).round() as i16 - ORIGIN_X_Q as i16,
                     (23.7 / QUANT).round() as i16,
                 ));
-                assert!(taiwan_x >= 0.0 && taiwan_x <= total_w, "taiwan x={taiwan_x}");
+                assert!(
+                    taiwan_x >= 0.0 && taiwan_x <= total_w,
+                    "taiwan x={taiwan_x}"
+                );
                 assert!(taiwan_y >= 0.0 && taiwan_y <= regions.main.size.height.as_f32());
                 assert!(!rects_intersect(
                     Bounds {
@@ -866,5 +990,20 @@ mod tests {
         // 纬度越高，屏幕 y 越小。
         let (_, y_north) = project_lonlat(MAIN_BOUNDS, (800.0, 500.0), 113.0, 44.0);
         assert!(y_north < y);
+    }
+
+    #[test]
+    fn map_palette_switches_with_dark_hint() {
+        // 亮色基准：未选中填充为浅色。
+        map_palette::sync_dark_hint(false);
+        let light_fill = map_palette::unselected_fill();
+        assert!(light_fill.l > 0.9, "light unselected fill should be light");
+        // 暗色：同一取值函数必须显著变暗，且两档主色随明暗提亮。
+        map_palette::sync_dark_hint(true);
+        let dark_fill = map_palette::unselected_fill();
+        assert!(dark_fill.l < 0.4, "dark unselected fill should be dark");
+        assert!(dark_fill.l < light_fill.l);
+        assert!(map_palette::selected("solar").l > map_palette::unselected_fill().l);
+        map_palette::sync_dark_hint(false);
     }
 }

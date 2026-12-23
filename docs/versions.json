@@ -1,18 +1,18 @@
 {
-  "version": "0.2.0",
-  "release_page": "https://github.com/szanlin/china-greenpower-kpi/releases/tag/v0.2.0",
+  "version": "0.2.1",
+  "release_page": "https://github.com/szanlin/china-greenpower-kpi/releases/tag/v0.2.1",
   "assets": {
     "windows": {
-      "name": "WSPViewer_0.2.0_setup.exe",
+      "name": "WSPViewer_0.2.1_setup.exe",
       "size": "7.2 MB",
       "sha256": "e6f5149b9efdc1645f97f456d955ebcc6dab001a51fb03f577b34b5e2865c0ad",
-      "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.0/WSPViewer_0.2.0_setup.exe"
+      "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.1/WSPViewer_0.2.1_setup.exe"
     },
     "linux": {
-      "name": "wspviewer_0.2.0_amd64.deb",
+      "name": "wspviewer_0.2.1_amd64.deb",
       "size": "10.7 MB",
       "sha256": "b5ba8b89bab4675bdbd4d9bc2b4b48b4f17c8271d22390c487cf4cadd2324556",
-      "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.0/wspviewer_0.2.0_amd64.deb"
+      "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.1/wspviewer_0.2.1_amd64.deb"
     }
   },
   "notes": "选择对应系统的安装包下载并安装，打开应用即可离线查阅全部内容。"

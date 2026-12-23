@@ -154,9 +154,9 @@ impl Store {
             Some(v) => v,
             None => return Ok(vec![]),
         };
-        let mut st = self
-            .db
-            .prepare("SELECT sort_order, url, COALESCE(label,'') FROM source_link ORDER BY sort_order")?;
+        let mut st = self.db.prepare(
+            "SELECT sort_order, url, COALESCE(label,'') FROM source_link ORDER BY sort_order",
+        )?;
         let mut rows = st
             .query_map([], |r| {
                 Ok((

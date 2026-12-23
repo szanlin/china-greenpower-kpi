@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use gpui_kit::component::theme::Theme;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, TitleBar,
-    VirtualListScrollHandle, button::{Button, ButtonVariants as _}, h_flex, h_resizable,
+    button::{Button, ButtonVariants as _},
+    h_flex, h_resizable,
     input::{Input, InputEvent, InputState},
     kbd::Kbd,
     resizable_panel,
@@ -14,18 +14,16 @@ use gpui_kit::component::{
     status_bar::StatusBar,
     tab::{Tab, TabBar},
     tag::Tag,
-    v_flex,
-    v_virtual_list,
+    v_flex, v_virtual_list, ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _,
+    Sizable as _, TitleBar, VirtualListScrollHandle,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    AnyElement, Entity, FontWeight, Pixels, SharedString, Window, div, hsla, px, size,
-};
+use gpui_kit::{div, hsla, px, size, AnyElement, Entity, FontWeight, Pixels, SharedString, Window};
 
 use crate::detail;
 use crate::layout::LayoutMetrics;
 use crate::model::{Metric, Region, Scene, SearchHit, Store};
-use crate::province::{self, MapData};
+use crate::province::{self, map_palette, MapData};
 use crate::settings::{self, AppSettings};
 
 /// 选中状态：区域 → 场景 → 指标。
@@ -99,17 +97,17 @@ impl Viewer {
         }
 
         // 默认选中 east/ultra（验收基准：准确率 ≥90%）。
-        let sel = regions
-            .iter()
-            .find(|r| r.id == "east")
-            .map(|r| Selection {
-                region_id: r.id.clone(),
-                scene_key: "ultra".into(),
-                metric_ix: Some(0),
-            });
+        let sel = regions.iter().find(|r| r.id == "east").map(|r| Selection {
+            region_id: r.id.clone(),
+            scene_key: "ultra".into(),
+            metric_ix: Some(0),
+        });
 
-        let search = cx
-            .new(|cx| InputState::new(window, cx).placeholder("搜索指标…").clean_on_escape());
+        let search = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("搜索指标…")
+                .clean_on_escape()
+        });
         let sub = cx.subscribe_in(&search, window, |this, state, event, _, cx| {
             if matches!(event, InputEvent::Change) {
                 let q = state.read(cx).value().to_string();
@@ -195,7 +193,10 @@ impl Viewer {
 
     /// 按查询过滤字体列表并重建虚拟列表行高；首项恒为系统默认字体。
     fn rebuild_fonts(&mut self, query: &str) {
-        self.rebuild_fonts_for_scale(query, crate::layout::scale_for_font_size(self.settings.font_size));
+        self.rebuild_fonts_for_scale(
+            query,
+            crate::layout::scale_for_font_size(self.settings.font_size),
+        );
     }
 
     fn rebuild_fonts_for_scale(&mut self, query: &str, scale: f32) {
@@ -243,7 +244,11 @@ impl Viewer {
     }
 
     fn energy_label(&self) -> &'static str {
-        if self.energy == "wind" { "风电" } else { "光伏" }
+        if self.energy == "wind" {
+            "风电"
+        } else {
+            "光伏"
+        }
     }
 
     /// 切换能源 Tab：重置到该能源第一个区域（华东·长三角）。
@@ -385,7 +390,7 @@ impl Viewer {
             .w(metrics.settings_width())
             .max_h(metrics.settings_max_height())
             .occlude()
-            .bg(theme.background)
+            .bg(theme.popover)
             .text_color(theme.foreground)
             .border_1()
             .border_color(theme.border)
@@ -408,51 +413,56 @@ impl Viewer {
         let rows = self.font_rows.clone();
         let scroll = self.font_scroll.clone();
         let list = div().h(metrics.settings_font_list_height()).child(
-            v_virtual_list(cx.entity(), "font-list", rows, move |this, range, _window, cx| {
-                range
-                    .filter_map(|ix| {
-                        let name = this.filtered_fonts.get(ix)?.clone();
-                        let selected = name == this.settings.font_family;
-                        let display = if name == settings::SYSTEM_FONT {
-                            "系统默认".to_string()
-                        } else {
-                            name.clone()
-                        };
-                        let theme = this.theme.clone();
-                        let row_height = px(this
-                            .font_rows
-                            .first()
-                            .map(|size| size.height.as_f32())
-                            .unwrap_or(crate::layout::SETTINGS_FONT_ROW_HEIGHT));
-                        Some(
-                            div()
-                                .id(SharedString::from(format!("font-row-{ix}")))
-                                .w_full()
-                                .h(row_height)
-                                .px(metrics.px(8.))
-                                .flex()
-                                .items_center()
-                                .rounded_sm()
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme.sidebar_accent))
-                                .when(selected, |s| s.bg(theme.list_active))
-                                .child(
-                                    div()
-                                        .text_sm()
-                                        .overflow_hidden()
-                                        .whitespace_nowrap()
-                                        .text_ellipsis()
-                                        .child(display),
-                                )
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.settings.font_family = name.clone();
-                                    this.apply_settings(cx);
-                                }))
-                                .into_any_element(),
-                        )
-                    })
-                    .collect::<Vec<_>>()
-            })
+            v_virtual_list(
+                cx.entity(),
+                "font-list",
+                rows,
+                move |this, range, _window, cx| {
+                    range
+                        .filter_map(|ix| {
+                            let name = this.filtered_fonts.get(ix)?.clone();
+                            let selected = name == this.settings.font_family;
+                            let display = if name == settings::SYSTEM_FONT {
+                                "系统默认".to_string()
+                            } else {
+                                name.clone()
+                            };
+                            let theme = this.theme.clone();
+                            let row_height = px(this
+                                .font_rows
+                                .first()
+                                .map(|size| size.height.as_f32())
+                                .unwrap_or(crate::layout::SETTINGS_FONT_ROW_HEIGHT));
+                            Some(
+                                div()
+                                    .id(SharedString::from(format!("font-row-{ix}")))
+                                    .w_full()
+                                    .h(row_height)
+                                    .px(metrics.px(8.))
+                                    .flex()
+                                    .items_center()
+                                    .rounded_sm()
+                                    .cursor_pointer()
+                                    .hover(|s| s.bg(theme.sidebar_accent))
+                                    .when(selected, |s| s.bg(theme.list_active))
+                                    .child(
+                                        div()
+                                            .text_sm()
+                                            .overflow_hidden()
+                                            .whitespace_nowrap()
+                                            .text_ellipsis()
+                                            .child(display),
+                                    )
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.settings.font_family = name.clone();
+                                        this.apply_settings(cx);
+                                    }))
+                                    .into_any_element(),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                },
+            )
             .track_scroll(&scroll),
         );
 
@@ -523,7 +533,8 @@ impl Viewer {
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.settings = AppSettings::default();
                         this.missing_font = None;
-                        this.font_query.update(cx, |q, cx| q.set_value("", window, cx));
+                        this.font_query
+                            .update(cx, |q, cx| q.set_value("", window, cx));
                         this.rebuild_fonts("");
                         this.font_scroll = VirtualListScrollHandle::new();
                         this.apply_settings(cx);
@@ -537,6 +548,7 @@ impl Viewer {
 impl Render for Viewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.theme = cx.theme().clone();
+        map_palette::sync_dark_hint(self.theme.is_dark());
         let metrics = self.layout_metrics(window);
 
         // 侧栏：只列当前能源的 14 个地区；能源由内容区顶部 Tab 切换。
@@ -628,7 +640,11 @@ impl Render for Viewer {
                 .selected(self.energy == "pv")
                 .on_click(cx.listener(|this, _, _, cx| this.select_energy("pv", cx))),
             Tab::new()
-                .prefix(Icon::default().data(include_bytes!("../assets/wind.svg")).small())
+                .prefix(
+                    Icon::default()
+                        .data(include_bytes!("../assets/wind.svg"))
+                        .small(),
+                )
                 .label("风电")
                 .selected(self.energy == "wind")
                 .on_click(cx.listener(|this, _, _, cx| this.select_energy("wind", cx))),
@@ -737,22 +753,18 @@ impl Render for Viewer {
                             }))
                     })
                     .collect();
-                right = right.child(
-                    div()
-                        .h(metrics.row_height())
-                        .px(metrics.px(20.))
-                        .border_b_1()
-                        .border_color(self.theme.border)
-                        .bg(self.theme.background)
-                        .child(
-                            h_flex().h(metrics.row_inner_height()).items_center().child(
-                                TabBar::new("metrics")
-                                    .pill()
-                                    .small()
-                                    .children(metric_tabs),
-                            ),
-                        ),
-                );
+                right =
+                    right.child(
+                        div()
+                            .h(metrics.row_height())
+                            .px(metrics.px(20.))
+                            .border_b_1()
+                            .border_color(self.theme.border)
+                            .bg(self.theme.background)
+                            .child(h_flex().h(metrics.row_inner_height()).items_center().child(
+                                TabBar::new("metrics").pill().small().children(metric_tabs),
+                            )),
+                    );
             }
 
             // 顶部两栏：左上省份地图 / 右上指标核心；下方换行展示考核方式、免考条件、引用来源。
@@ -768,18 +780,15 @@ impl Render for Viewer {
                 let mut top = h_flex().w_full().items_start().gap(metrics.px(24.));
                 if let Some(region) = region {
                     if let Some(map) = self.map.as_ref() {
-                        top = top.child(
-                            div()
-                                .w(metrics.map_card_width())
-                                .flex_none()
-                                .child(province::infographic_card(
-                                    region,
-                                    map,
-                                    self.energy,
-                                    &self.theme,
-                                    &metrics,
-                                )),
-                        );
+                        top = top.child(div().w(metrics.map_card_width()).flex_none().child(
+                            province::infographic_card(
+                                region,
+                                map,
+                                self.energy,
+                                &self.theme,
+                                &metrics,
+                            ),
+                        ));
                     }
                 }
                 top = top.child(div().flex_1().min_w_0().child(core));
@@ -808,7 +817,7 @@ impl Render for Viewer {
                     .p(metrics.px(24.))
                     .text_sm()
                     .text_color(self.theme.muted_foreground)
-                    .child("左侧选择一个区域开始浏览"),
+                    .child("在左侧选择一个区域开始浏览。"),
             );
         }
 
@@ -894,7 +903,12 @@ impl Render for Viewer {
                         ix + 1,
                         ms.len()
                     ),
-                    _ => format!("{} · {} · {}", self.energy_label(), region_name, scene_label),
+                    _ => format!(
+                        "{} · {} · {}",
+                        self.energy_label(),
+                        region_name,
+                        scene_label
+                    ),
                 }
             }
             None => format!("{} · 未选择区域", self.energy_label()),
@@ -917,7 +931,10 @@ impl Render for Viewer {
             })
             .map(|(_, _, ms)| ms.len())
             .sum();
-        let right_text = format!("区域 {} · 指标 {}", energy_region_count, energy_metric_count);
+        let right_text = format!(
+            "区域 {} · 指标 {}",
+            energy_region_count, energy_metric_count
+        );
         let status_bar = StatusBar::new()
             .flex_shrink_0()
             .px_5()

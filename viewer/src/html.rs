@@ -137,7 +137,13 @@ impl ValueParser {
             return;
         }
         let (tag, patch) = match name.as_str() {
-            "b" => ("b", Patch { bold: Some(true), ..Default::default() }),
+            "b" => (
+                "b",
+                Patch {
+                    bold: Some(true),
+                    ..Default::default()
+                },
+            ),
             "strong" => (
                 "strong",
                 Patch {
@@ -437,9 +443,8 @@ mod tests {
 
     #[test]
     fn metric_1_bold_label_plus_hot_threshold() {
-        let lines = parse_value(
-            r##"<b>日准确率</b><strong class="final-threshold">≥90%</strong>"##,
-        );
+        let lines =
+            parse_value(r##"<b>日准确率</b><strong class="final-threshold">≥90%</strong>"##);
         assert_eq!(lines.len(), 1);
         assert_eq!(plain_text(&lines[0]), "日准确率≥90%");
         assert_eq!(lines[0].len(), 2);
@@ -583,9 +588,7 @@ mod tests {
 
     #[test]
     fn metric_44_and_47_styles() {
-        let lines = parse_value(
-            r##"日准确率<strong class="final-threshold">≥87%</strong>"##,
-        );
+        let lines = parse_value(r##"日准确率<strong class="final-threshold">≥87%</strong>"##);
         assert_eq!(lines[0].len(), 2);
         assert!(!lines[0][0].bold && !lines[0][0].hot);
         assert!(lines[0][1].hot);
@@ -623,16 +626,12 @@ mod tests {
 
     #[test]
     fn metric_72_81_plain_prose() {
-        let lines = parse_value(
-            r##"曲线带外偏差积分越小越好<br>无固定合格阈值"##,
-        );
+        let lines = parse_value(r##"曲线带外偏差积分越小越好<br>无固定合格阈值"##);
         assert_eq!(lines.len(), 2);
         assert!(lines.iter().flatten().all(|r| !r.bold && !r.hot));
         assert_eq!(plain_text(&lines[0]), "曲线带外偏差积分越小越好");
 
-        let lines = parse_value(
-            r##"第1—3d曲线加权平均带外偏差电量越小越好<br>无固定合格阈值"##,
-        );
+        let lines = parse_value(r##"第1—3d曲线加权平均带外偏差电量越小越好<br>无固定合格阈值"##);
         assert_eq!(lines.len(), 2);
         assert!(lines.iter().flatten().all(|r| !r.bold && !r.hot));
     }
@@ -643,7 +642,10 @@ mod tests {
             plain_lines("15分钟—4小时；<br>起报时刻起"),
             vec!["15分钟—4小时", "起报时刻起"]
         );
-        assert_eq!(plain_lines("每15分钟；<br>滚动上报"), vec!["每15分钟", "滚动上报"]);
+        assert_eq!(
+            plain_lines("每15分钟；<br>滚动上报"),
+            vec!["每15分钟", "滚动上报"]
+        );
         assert_eq!(plain_lines("未明确"), vec!["未明确"]);
         assert!(plain_lines("").is_empty());
     }

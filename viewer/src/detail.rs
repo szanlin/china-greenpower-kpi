@@ -8,14 +8,11 @@
 //!   标题 22 / 阈值 22 / 小标题 12 / 正文 13 / 注释 11。
 
 use gpui_kit::component::{
-    Icon, IconName, Sizable as _, h_flex, v_flex,
-    link::Link,
-    tag::Tag,
-    theme::Theme,
+    h_flex, link::Link, tag::Tag, theme::Theme, v_flex, Icon, IconName, Sizable as _,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Font, FontWeight, Hsla, Pixels, SharedString, StyledText, TextRun, div, px, rgb,
+    div, px, AnyElement, Font, FontWeight, Hsla, Pixels, SharedString, StyledText, TextRun,
 };
 
 use crate::html::{self, Line, MethodLine};
@@ -32,9 +29,9 @@ fn scale(theme: &Theme, base: f32) -> Pixels {
     px(base * crate::layout::scale_for_font_size(theme.font_size.as_f32()))
 }
 
-/// 考核值强调色（与原始 HTML 的 `#c52c32` 一致）。
-fn threshold_color() -> Hsla {
-    rgb(0xc52c32).into()
+/// 考核值强调色：来自主题语义红 token（与原始 HTML 的 `#c52c32` 一致）。
+fn threshold_color(theme: &Theme) -> Hsla {
+    theme.red
 }
 
 /// 指标核心区：标题行 + 阈值签名面板 + 三列元信息（右上栏）。
@@ -93,12 +90,17 @@ pub fn detail_extras(
     let mut card = v_flex().w_full().min_w_0().gap_5();
 
     // 4. 考核方式
-    if let Some(html) = metric.method_html.as_deref().filter(|s| !s.trim().is_empty()) {
+    if let Some(html) = metric
+        .method_html
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
         let lines = html::parse_method(html);
         if !lines.is_empty() {
-            let mut block = v_flex()
-                .gap_2()
-                .child(icon_section_label(IconName::FileText, "考核方式", theme));
+            let mut block =
+                v_flex()
+                    .gap_2()
+                    .child(icon_section_label(IconName::FileText, "考核方式", theme));
             for line in &lines {
                 block = block.child(method_line(line, theme));
             }
@@ -114,9 +116,10 @@ pub fn detail_extras(
     {
         let lines = html::plain_lines(html);
         if !lines.is_empty() {
-            let mut block = v_flex()
-                .gap_2()
-                .child(icon_section_label(IconName::Ban, "免考条件", theme));
+            let mut block =
+                v_flex()
+                    .gap_2()
+                    .child(icon_section_label(IconName::Ban, "免考条件", theme));
             for line in &lines {
                 block = block.child(
                     h_flex()
@@ -143,7 +146,13 @@ pub fn detail_extras(
     }
 
     // 6. 引用来源（文档名 + 页码 + 官方链接）
-    card = card.child(sources_block(metric, region_id, region_sort_order, store, theme));
+    card = card.child(sources_block(
+        metric,
+        region_id,
+        region_sort_order,
+        store,
+        theme,
+    ));
 
     card.into_any_element()
 }
@@ -163,11 +172,7 @@ fn icon_section_label(icon: IconName, text: &str, theme: &Theme) -> AnyElement {
     h_flex()
         .items_center()
         .gap_1p5()
-        .child(
-            Icon::new(icon)
-                .xsmall()
-                .text_color(theme.muted_foreground),
-        )
+        .child(Icon::new(icon).xsmall().text_color(theme.muted_foreground))
         .child(
             div()
                 .text_size(scale(theme, LABEL))
@@ -201,7 +206,7 @@ fn threshold_panel(html: Option<&str>, theme: &Theme) -> AnyElement {
 
     for line in &lines {
         if line.is_empty() {
-            panel = panel.child(div().h(px(6.)));
+            panel = panel.child(div().h(scale(theme, 6.)));
             continue;
         }
         panel = panel.child(value_line(line, theme));
@@ -276,7 +281,7 @@ fn threshold_text(text: &str, theme: &Theme) -> AnyElement {
     div()
         .text_size(scale(theme, THRESHOLD))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(threshold_color())
+        .text_color(threshold_color(theme))
         .child(text.to_string())
         .into_any_element()
 }
@@ -323,7 +328,7 @@ fn meta_strip(metric: &Metric, theme: &Theme) -> AnyElement {
     let column = |label: &str, value: AnyElement, theme: &Theme| {
         v_flex()
             .flex_1()
-            .min_w_0()
+            .min_w(scale(theme, 160.))
             .gap_1()
             .child(
                 div()
@@ -342,6 +347,7 @@ fn meta_strip(metric: &Metric, theme: &Theme) -> AnyElement {
         .child(
             h_flex()
                 .items_start()
+                .flex_wrap()
                 .gap_6()
                 .child(column("考核范围", range, theme))
                 .child(column("采集分辨率", resolution, theme))
@@ -452,8 +458,11 @@ fn sources_block(
             };
             block = block.child(
                 h_flex()
-                    .id(SharedString::from(format!("src-{region_id}-{}-{i}", metric.id)))
-                    .items_center()
+                    .id(SharedString::from(format!(
+                        "src-{region_id}-{}-{i}",
+                        metric.id
+                    )))
+                    .items_baseline()
                     .flex_wrap()
                     .gap_2()
                     .child(
