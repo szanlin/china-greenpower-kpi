@@ -40,10 +40,7 @@ need_file "$REPO_ROOT/packaging/validate-db.py" "database validator"
 python3 "$REPO_ROOT/packaging/validate-db.py" "$DB_SOURCE"
 
 mkdir -p "$DIST_DIR"
-DB_TARGET="$DIST_DIR/rules.db"
-if [ "$DB_SOURCE" != "$DB_TARGET" ]; then
-  cp "$DB_SOURCE" "$DB_TARGET"
-fi
+DB_TARGET="$DB_SOURCE"
 
 if [ "$SKIP_LINUX" != "1" ]; then
   bash "$REPO_ROOT/packaging/linux/build-deb.sh"
@@ -74,7 +71,7 @@ fi
 (
   cd "$DIST_DIR"
   rm -f SHA256SUMS
-  for artifact in wspviewer_*.deb WSPViewer.exe WSPViewer_*_setup.exe rules.db; do
+  for artifact in wspviewer_*.deb WSPViewer.exe WSPViewer_*_setup.exe; do
     [ -f "$artifact" ] || continue
     sha256sum "$artifact" >> SHA256SUMS
   done

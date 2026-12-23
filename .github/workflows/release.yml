@@ -122,5 +122,4 @@ jobs:
             dist/wspviewer_${{ steps.version.outputs.version }}_amd64.deb
             dist/WSPViewer_${{ steps.version.outputs.version }}_setup.exe
             dist/WSPViewer.exe
-            dist/rules.db
             dist/SHA256SUMS

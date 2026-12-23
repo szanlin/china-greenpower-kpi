@@ -135,7 +135,6 @@
     h2 { font-size: clamp(1.7rem, 3vw, 2.4rem); line-height: 1.2; letter-spacing: -.02em; }
     .section-intro { max-width: 52ch; margin: 8px 0 0; color: var(--muted); font-size: 14.5px; }
     .download-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
-    .database-card { grid-column: 1 / -1; }
     .download-card {
       display: flex; flex-direction: column; gap: 14px; padding: 22px;
       background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
@@ -297,7 +296,7 @@
             <p class="section-kicker">01 / DOWNLOADS</p>
             <h2 id="download-title">按系统选择安装包</h2>
           </div>
-          <p class="section-intro">安装包内已包含校验后的 <code>rules.db</code>；如只拿到主程序或需要手动替换数据库，可在此单独下载同一份数据文件。应用只读打开数据库，不会修改它。</p>
+          <p class="section-intro">选择安装包即可获得主程序与校验后的 <code>rules.db</code>；数据库随安装包写入，不需要单独下载。应用只读打开数据库，不会修改它。</p>
         </div>
 
         <div class="download-grid">
@@ -332,28 +331,12 @@
               <span class="hint">仅验证 Ubuntu 24.04</span>
             </footer>
           </article>
-
-          <article class="download-card database-card" aria-labelledby="database-title">
-            <p class="platform">DATA · STANDALONE SQLITE</p>
-            <h3 id="database-title">单独下载 rules.db</h3>
-            <p>安装包已经内置数据库；这个独立文件用于已有主程序、手动部署或替换损坏的 <code>rules.db</code>。与 v0.2.0 安装包内置的数据完全相同。</p>
-            <dl class="file-meta">
-              <dt>文件名</dt><dd>rules.db</dd>
-              <dt>大小</dt><dd><span data-size="database">3.5 MB</span></dd>
-              <dt>SHA-256</dt><dd data-hash="database">4301043b9b600cd270d1d2c9d75777389fc3d50431b64318f1d7f2d9aa705dd6</dd>
-              <dt>放置位置</dt><dd>主程序同目录，或通过 <code>--db &lt;路径&gt;</code> 指定</dd>
-            </dl>
-            <footer>
-              <a class="button primary" href="https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.0/rules.db" data-asset-kind="database">下载 rules.db</a>
-              <span class="hint">SHA-256 应与上方一致</span>
-            </footer>
-          </article>
         </div>
 
         <p class="fineprint" data-release-note aria-live="polite">
           <strong>发布状态：</strong>当前页面版本 <span data-version>0.2.0</span>。下载按钮指向本仓库 GitHub Release 的 v0.2.0 资产；若返回 404，说明该版本 Release 资产尚未上传，请前往
           <a href="https://github.com/szanlin/china-greenpower-kpi/releases" data-release-page>GitHub Releases</a>
-          确认，或按 README 本地构建。独立数据库与安装包内置数据一致，可单独下载替换；校验文件：<a href="https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.0/SHA256SUMS" data-asset-kind="checksums">SHA256SUMS</a>。
+          确认，或按 README 本地构建。升级或重装安装包即可更新内置数据库；校验文件：<a href="https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.0/SHA256SUMS" data-asset-kind="checksums">SHA256SUMS</a>。
         </p>
       </div>
     </section>

@@ -23,11 +23,8 @@ GitHub Releases：<https://github.com/szanlin/china-greenpower-kpi/releases>
 | --- | --- | --- |
 | Windows 10/11 64 位 | `WSPViewer_0.2.0_setup.exe` | NSIS 安装程序，含中文/英文界面、开始菜单与桌面快捷方式，已内置 `rules.db` |
 | Ubuntu 24.04+ x86-64 | `wspviewer_0.2.0_amd64.deb` | 原生 .deb，含桌面入口、图标与系统数据目录数据库，已内置 `rules.db` |
-| 独立数据文件 | `rules.db` | 与安装包内置数据相同的只读 SQLite 数据库，用于已有主程序、手动部署或替换损坏文件 |
 
-独立数据库下载：<https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.0/rules.db>
-
-发布包内包含经校验的 `rules.db`。仓库源码不提交 `rules.db`，由发布工作流从 `wsp-data-v<version>` 数据 Release 下载压缩后的 `rules.db.gz`，校验 SHA-256 后解压并验证打包。主 Release 同时上传独立 `rules.db`；单独下载 Windows 主程序 `WSPViewer.exe` 时，请将 `rules.db` 放在同一目录，或使用 `--db` 指定路径。
+安装包内已内置经校验的 `rules.db`，不需要单独下载数据库。仓库源码不提交 `rules.db`，由发布工作流从 `wsp-data-v<version>` 数据 Release 下载压缩后的 `rules.db.gz`，校验 SHA-256 后解压并验证打包。升级或重装安装包即可更新内置数据库。
 
 发布资产尚未上传时，上述下载链接会返回 404；可按照下方“本地构建”生成安装包。
 
@@ -108,7 +105,6 @@ WSP_DB_PATH="$PWD/rules.db" bash packaging/build-all.sh
 - `wspviewer_0.2.0_amd64.deb`（Ubuntu）
 - `WSPViewer_0.2.0_setup.exe`（Windows NSIS 安装包）
 - `WSPViewer.exe`（经 strip + UPX 压缩的 Windows 主程序，≤10 MiB）
-- `rules.db`
 - `SHA256SUMS`
 
 仅构建单一平台时可设置 `SKIP_WINDOWS=1` 或 `SKIP_LINUX=1`。缺少 `rules.db` 时脚本会明确报错，不会生成缺数据的安装包。

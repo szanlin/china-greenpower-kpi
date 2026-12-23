@@ -57,11 +57,6 @@
         setAssetLinks("linux", asset.browser_download_url);
       } else if (asset.name === "SHA256SUMS") {
         setAssetLinks("checksums", asset.browser_download_url);
-      } else if (asset.name === "rules.db") {
-        setAssetLinks("database", asset.browser_download_url);
-        if (asset.size) {
-          setText('[data-size="database"]', (asset.size / (1024 * 1024)).toFixed(1) + " MB");
-        }
       }
     }
     return true;
