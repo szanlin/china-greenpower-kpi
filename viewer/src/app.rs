@@ -119,8 +119,11 @@ impl Viewer {
                 cx.notify();
             }
         });
-        // 全局 Ctrl+K：在按键进入 keymap/焦点分发前拦截，任何焦点状态下都能聚焦搜索框。
+        // 全局按键拦截：在按键进入 keymap/焦点分发前处理，任何焦点状态下都生效。
+        // - Ctrl+K：聚焦搜索框；
+        // - Esc：设置面板展开时关闭面板（覆盖层规范：Esc 关最顶层）。
         // 订阅存入 Viewer，随实体释放自动注销。
+        let viewer_for_key = cx.entity().downgrade();
         let search_for_key = search.clone();
         let _shortcut_sub = cx.intercept_keystrokes(move |event, window, cx| {
             let ks = &event.keystroke;
@@ -134,6 +137,24 @@ impl Viewer {
                 });
                 window.refresh();
                 cx.stop_propagation();
+                return;
+            }
+            if ks.key.eq_ignore_ascii_case("escape") && !ks.modifiers.control && !ks.modifiers.alt {
+                if let Some(viewer) = viewer_for_key.upgrade() {
+                    let closed = viewer.update(cx, |this, cx| {
+                        if this.settings_open {
+                            this.settings_open = false;
+                            cx.notify();
+                            true
+                        } else {
+                            false
+                        }
+                    });
+                    if closed {
+                        window.refresh();
+                        cx.stop_propagation();
+                    }
+                }
             }
         });
 
@@ -376,6 +397,7 @@ impl Viewer {
                     .icon(Icon::new(IconName::Close))
                     .ghost()
                     .small()
+                    .tooltip("关闭")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.settings_open = false;
                         cx.notify();
@@ -501,6 +523,7 @@ impl Viewer {
                     .icon(Icon::new(IconName::Minus))
                     .ghost()
                     .small()
+                    .tooltip("减小字号")
                     .disabled(at_min)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.settings.font_size =
@@ -518,6 +541,7 @@ impl Viewer {
                     .icon(Icon::new(IconName::Plus))
                     .ghost()
                     .small()
+                    .tooltip("增大字号")
                     .disabled(at_max)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.settings.font_size =
@@ -810,14 +834,28 @@ impl Render for Viewer {
                 );
             }
         } else {
+            // 空态：图标 + 主文案 + 行动指引，整体在右栏居中。
             right = right.child(
-                div()
+                v_flex()
                     .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .gap_2()
                     .bg(self.theme.background)
                     .p(metrics.px(24.))
-                    .text_sm()
                     .text_color(self.theme.muted_foreground)
-                    .child("在左侧选择一个区域开始浏览。"),
+                    .child(
+                        Icon::new(IconName::Map)
+                            .size_6()
+                            .text_color(self.theme.muted_foreground.opacity(0.7)),
+                    )
+                    .child(div().text_sm().child("在左侧选择一个区域开始浏览"))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(self.theme.muted_foreground.opacity(0.8))
+                            .child("可按能源类型筛选，或按 Ctrl+K 搜索指标"),
+                    ),
             );
         }
 
