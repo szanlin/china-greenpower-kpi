@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="WSPViewer 0.2.0：光伏与风电各地区双细则考核指标离线桌面查看器，支持 Windows 与 Ubuntu。">
-  <title>WSPViewer 0.2.0 — 双细则考核指标桌面查看器</title>
+  <meta name="description" content="WSPViewer 是一款面向光伏与风电考核查阅的桌面工具，集中查看各地区、场景、指标与原文出处，支持离线使用。">
+  <title>WSPViewer 0.2.0 — 光伏与风电考核指标桌面查看器</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -175,11 +175,6 @@
     .steps h3 { margin: 0 0 6px; font-size: 15px; }
     .steps p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
     pre { margin: 10px 0 0; padding: 10px 12px; background: var(--surface-2); border-radius: 4px; overflow-x: auto; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.6; color: var(--ink); }
-    .db-lookup { margin-top: 22px; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
-    .db-lookup h3 { margin: 0 0 8px; font-size: 15px; }
-    .db-lookup p { margin: 0 0 8px; color: var(--muted); font-size: 13.5px; }
-    .db-lookup ol { margin: 8px 0 0; padding-left: 22px; color: var(--muted); font-size: 13px; line-height: 1.8; }
-    .db-lookup ol code { color: var(--ink); overflow-wrap: anywhere; }
     .site-footer { padding-block: 30px; color: var(--muted); font-size: 13px; }
     .footer-row { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: center; }
     .footer-links { display: flex; flex-wrap: wrap; gap: 18px; }
@@ -230,8 +225,8 @@
       <nav class="site-nav" aria-label="页面导航">
         <a href="#download">下载</a>
         <a href="#features">功能</a>
-        <a href="#data">数据</a>
-        <a href="#install">安装与启动</a>
+        <a href="#data">内容</a>
+        <a href="#install">安装与使用</a>
       </nav>
     </div>
   </header>
@@ -240,11 +235,11 @@
     <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="wrap hero-grid">
         <div>
-          <p class="eyebrow">GPUI-KIT + SQLITE / WINDOWS &amp; UBUNTU</p>
-          <h1 id="hero-title">把双细则考点，<br>放回一张<mark>可查的桌面</mark>。</h1>
+          <p class="eyebrow">光伏 · 风电 / WINDOWS &amp; UBUNTU</p>
+          <h1 id="hero-title">把考核依据，<br>放进一张<mark>可查的桌面</mark>。</h1>
           <p class="hero-copy">
-            覆盖光伏与风电 28 个区域、74 个场景、86 条考核指标，附带 30 份原文出处。
-            离线运行，不依赖浏览器或网络。
+            覆盖 14 个区域，整理 74 个细分场景与 86 条考核指标。
+            考核方式、免考条件与原文出处在一处可查，桌面端离线使用，打开就能查。
           </p>
           <div class="hero-actions">
             <a class="button primary" href="https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.0/WSPViewer_0.2.0_setup.exe" data-asset-kind="windows">下载 Windows 安装包</a>
@@ -252,18 +247,18 @@
           </div>
           <p class="hero-meta">
             <span>版本 <span data-version>0.2.0</span></span>
-            <span>Apache-2.0</span>
-            <span>离线只读数据库</span>
+            <span>Windows / Ubuntu</span>
+            <span>离线可用</span>
           </p>
         </div>
 
         <aside class="ledger" aria-label="区域覆盖清单">
           <div class="ledger-head">
-            <p class="ledger-kicker">COVERAGE LEDGER</p>
-            <p class="ledger-title">14 个区域 × 2 类能源</p>
+            <p class="ledger-kicker">覆盖范围</p>
+            <p class="ledger-title">14 个区域 · 光伏与风电</p>
           </div>
           <table class="coverage">
-            <caption class="sr-only">光伏与风电覆盖的 14 个省级区域</caption>
+            <caption class="sr-only">光伏与风电覆盖的 14 个区域</caption>
             <thead>
               <tr><th scope="col">区域</th><th scope="col">光伏</th><th scope="col">风电</th></tr>
             </thead>
@@ -284,7 +279,7 @@
               <tr><td>西藏</td><td><span class="tick" aria-label="已覆盖">●</span></td><td><span class="tick" aria-label="已覆盖">●</span></td></tr>
             </tbody>
           </table>
-          <p class="ledger-foot"><strong>28 组</strong>区域场景组合 · <strong>74</strong> 个细分场景 · <strong>86</strong> 条指标</p>
+          <p class="ledger-foot"><strong>28 组</strong>区域能源组合 · <strong>74</strong> 个细分场景 · <strong>86</strong> 条考核指标</p>
         </aside>
       </div>
     </section>
@@ -293,50 +288,48 @@
       <div class="wrap">
         <div class="section-head">
           <div>
-            <p class="section-kicker">01 / DOWNLOADS</p>
-            <h2 id="download-title">按系统选择安装包</h2>
+            <p class="section-kicker">01 / 下载</p>
+            <h2 id="download-title">选择适合你的安装包</h2>
           </div>
-          <p class="section-intro">选择安装包即可获得主程序与校验后的 <code>rules.db</code>；数据库随安装包写入，不需要单独下载。应用只读打开数据库，不会修改它。</p>
+          <p class="section-intro">下载安装包即可开始使用。全部查阅内容已随应用提供，无需额外下载。</p>
         </div>
 
         <div class="download-grid">
           <article class="download-card" aria-labelledby="win-title">
-            <p class="platform">WINDOWS · NSIS</p>
-            <h3 id="win-title">Windows 10 / 11 64 位</h3>
-            <p>中文与英文安装界面，创建开始菜单与桌面快捷方式，可从“设置 → 应用”卸载。</p>
+            <p class="platform">WINDOWS</p>
+            <h3 id="win-title">Windows 10 / 11（64 位）</h3>
+            <p>下载后运行安装程序，按提示完成安装；自动创建开始菜单与桌面快捷方式。</p>
             <dl class="file-meta">
-              <dt>安装包</dt><dd><span data-version>0.2.0</span> · <span data-size="windows">7.2 MB</span></dd>
-              <dt>文件名</dt><dd>WSPViewer_<span data-version>0.2.0</span>_setup.exe</dd>
-              <dt>主程序</dt><dd>WSPViewer.exe · 约 3.9 MiB</dd>
-              <dt>数据文件</dt><dd>rules.db（安装时随包写入程序目录）</dd>
+              <dt>版本</dt><dd><span data-version>0.2.0</span></dd>
+              <dt>安装包大小</dt><dd><span data-size="windows">7.2 MB</span></dd>
+              <dt>适用系统</dt><dd>Windows 10 / 11（64 位）</dd>
             </dl>
             <footer>
               <a class="button primary" href="https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.0/WSPViewer_0.2.0_setup.exe" data-asset-kind="windows">下载 Windows 安装包</a>
-              <span class="hint">需要 64 位 Windows</span>
+              <span class="hint">安装后即可使用</span>
             </footer>
           </article>
 
           <article class="download-card" aria-labelledby="linux-title">
-            <p class="platform">UBUNTU · DEBIAN PACKAGE</p>
-            <h3 id="linux-title">Ubuntu 24.04+ x86-64</h3>
-            <p>原生 .deb 安装包，注册桌面入口与 hicolor 图标，数据库安装到系统数据目录。</p>
+            <p class="platform">UBUNTU</p>
+            <h3 id="linux-title">Ubuntu 24.04 及以上</h3>
+            <p>原生 Ubuntu 安装包，安装后自动添加应用菜单入口与桌面图标。</p>
             <dl class="file-meta">
-              <dt>安装包</dt><dd><span data-version>0.2.0</span> · <span data-size="linux">10.7 MB</span></dd>
-              <dt>文件名</dt><dd>wspviewer_<span data-version>0.2.0</span>_amd64.deb</dd>
-              <dt>运行依赖</dt><dd>GLIBC ≥ 2.39、X11/XKB、EGL/GL、Vulkan 驱动</dd>
-              <dt>数据文件</dt><dd>/usr/share/wspviewer/rules.db</dd>
+              <dt>版本</dt><dd><span data-version>0.2.0</span></dd>
+              <dt>安装包大小</dt><dd><span data-size="linux">10.7 MB</span></dd>
+              <dt>适用系统</dt><dd>Ubuntu 24.04 及以上（x86-64）</dd>
             </dl>
             <footer>
-              <a class="button primary" href="https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.0/wspviewer_0.2.0_amd64.deb" data-asset-kind="linux">下载 Ubuntu .deb</a>
-              <span class="hint">仅验证 Ubuntu 24.04</span>
+              <a class="button primary" href="https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.0/wspviewer_0.2.0_amd64.deb" data-asset-kind="linux">下载 Ubuntu 安装包</a>
+              <span class="hint">适用于 Ubuntu 24.04 及以上</span>
             </footer>
           </article>
         </div>
 
         <p class="fineprint" data-release-note aria-live="polite">
-          <strong>发布状态：</strong>当前页面版本 <span data-version>0.2.0</span>。下载按钮指向本仓库 GitHub Release 的 v0.2.0 资产；若返回 404，说明该版本 Release 资产尚未上传，请前往
+          <strong>当前版本：</strong><span data-version>0.2.0</span>。下载按钮指向本项目的 GitHub Release；如暂时无法下载，请前往
           <a href="https://github.com/szanlin/china-greenpower-kpi/releases" data-release-page>GitHub Releases</a>
-          确认，或按 README 本地构建。升级或重装安装包即可更新内置数据库；校验文件：<a href="https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.0/SHA256SUMS" data-asset-kind="checksums">SHA256SUMS</a>。
+          查看最新发布。升级或重新安装即可获得最新内容。
         </p>
       </div>
     </section>
@@ -345,41 +338,41 @@
       <div class="wrap">
         <div class="section-head">
           <div>
-            <p class="section-kicker">02 / WHAT IT DOES</p>
-            <h2 id="features-title">为查阅考核条款而做的桌面工具</h2>
+            <p class="section-kicker">02 / 功能</p>
+            <h2 id="features-title">为考核查阅而设计的桌面体验</h2>
           </div>
-          <p class="section-intro">界面保持原有布局：省份地图在左上、指标卡在右上，下方区域可换行滚动。</p>
+          <p class="section-intro">按区域和能源类型浏览，快速定位指标，并在同一处查看考核条件与原文依据。</p>
         </div>
         <ul class="feature-grid">
           <li>
-            <span class="label">MAP + METRIC</span>
-            <h3>省级地图与指标卡</h3>
-            <p>内嵌简化省份地图，启动解码一次；右侧指标卡与下方详情卡同步显示当前选择。</p>
+            <span class="label">区域总览</span>
+            <h3>区域地图与指标概览</h3>
+            <p>通过区域地图快速定位目标地区，右侧同步展示当前场景与指标，选择即更新详情。</p>
           </li>
           <li>
-            <span class="label">PV / WIND</span>
-            <h3>光伏与风电双视角</h3>
-            <p>14 个区域各维护一套光伏与风电场景，合计 28 组区域能源组合、86 条指标。</p>
+            <span class="label">双能源视图</span>
+            <h3>光伏与风电分别查看</h3>
+            <p>分别查看光伏与风电场景，覆盖 14 个区域、28 组区域能源组合与 86 条指标。</p>
           </li>
           <li>
-            <span class="label">FTS5 SEARCH</span>
-            <h3>全文检索 Ctrl+K</h3>
-            <p>任意焦点下按 Ctrl+K 聚焦搜索框，SQLite FTS5 匹配指标、场景与地区；Esc 清空。</p>
+            <span class="label">快速定位</span>
+            <h3>关键词搜索 Ctrl+K</h3>
+            <p>按 Ctrl+K 聚焦搜索框，输入地区、场景或指标关键词即可定位相关内容；Esc 快速清空。</p>
           </li>
           <li>
-            <span class="label">THRESHOLDS</span>
-            <h3>阈值与免考条件</h3>
-            <p>解析考核值 HTML 的阈值语义，同屏展示考核方式、免考条件与引用来源。</p>
+            <span class="label">考核要点</span>
+            <h3>考核方式与免考条件</h3>
+            <p>在同一页面查看考核指标、阈值说明、考核方式与免考条件，减少来回翻找。</p>
           </li>
           <li>
-            <span class="label">SOURCES</span>
+            <span class="label">原文依据</span>
             <h3>原文出处与官方链接</h3>
-            <p>每条指标关联文档名与页码（0 基存储、展示时 +1）；区域侧栏提供 16 条官方文件链接。</p>
+            <p>每条指标关联原文文档与页码，区域页面提供官方文件链接，便于随时核对口径。</p>
           </li>
           <li>
-            <span class="label">OFFLINE</span>
-            <h3>离线只读与本地设置</h3>
-            <p>SQLite 以只读模式打开，不写数据库、不依赖网络；字体与字号设置保存在本机配置目录。</p>
+            <span class="label">离线使用</span>
+            <h3>打开就能查</h3>
+            <p>全部内容随应用提供，不依赖网络；字体与字号偏好保存在本机，下次打开自动沿用。</p>
           </li>
         </ul>
       </div>
@@ -389,28 +382,27 @@
       <div class="wrap">
         <div class="section-head">
           <div>
-            <p class="section-kicker">03 / DATA</p>
-            <h2 id="data-title">数据规模与来源边界</h2>
+            <p class="section-kicker">03 / 内容</p>
+            <h2 id="data-title">内容规模与查阅边界</h2>
           </div>
-          <p class="section-intro">以下是当前发布包内 <code>rules.db</code> 的实测计数，不是宣传性估算。</p>
+          <p class="section-intro">从公开的双细则文件整理而来，按区域与能源类型组织，方便按场景查阅和核对。</p>
         </div>
         <div class="data-grid">
           <table class="counts">
-            <caption>rules.db 内容清单（v0.2.0 发布包）</caption>
-            <thead><tr><th scope="col">对象</th><th scope="col">数量</th></tr></thead>
+            <caption>当前版本内容概览（v0.2.0）</caption>
+            <thead><tr><th scope="col">内容</th><th scope="col">数量</th></tr></thead>
             <tbody>
               <tr><td>区域（光伏 14 / 风电 14）</td><td>28</td></tr>
-              <tr><td>场景</td><td>74</td></tr>
+              <tr><td>细分场景</td><td>74</td></tr>
               <tr><td>考核指标</td><td>86</td></tr>
               <tr><td>原文文档</td><td>30</td></tr>
               <tr><td>指标与原文页码关联</td><td>159</td></tr>
               <tr><td>区域官方文件链接</td><td>16</td></tr>
-              <tr><td>FTS 索引文档</td><td>86</td></tr>
             </tbody>
           </table>
           <div class="provenance">
-            <p>数据库由本地提取流程从公开的双细则考核文件整理而成，仓库源码不提交 <code>rules.db</code>。</p>
-            <p>发布工作流从 <code>wsp-data-v&lt;version&gt;</code> 数据 Release 下载并校验 <code>rules.db.gz</code> 后执行完整性与计数校验；本地打包脚本在根目录缺少 <code>rules.db</code> 时会直接失败，不会生成空壳安装包。</p>
+            <p>内容来自公开的双细则考核文件，按区域、场景与指标整理，并为每条指标保留原文位置。</p>
+            <p>每个版本都经过完整性核对后发布；安装应用后即可离线查阅，无需另行导入或更新文件。</p>
             <p class="callout"><strong>使用边界：</strong>指标、阈值和免考条件仅用于查阅与内部核对，最终执行口径以官方发布的原文为准。请结合应用内“引用来源”和区域官方链接复核。</p>
           </div>
         </div>
@@ -421,39 +413,25 @@
       <div class="wrap">
         <div class="section-head">
           <div>
-            <p class="section-kicker">04 / INSTALL &amp; RUN</p>
-            <h2 id="install-title">安装、启动与数据库定位</h2>
+            <p class="section-kicker">04 / 安装与使用</p>
+            <h2 id="install-title">三步开始查阅</h2>
           </div>
-          <p class="section-intro">图形界面需要可用的 X11/XCB 与 EGL/GL 环境；WSL 下请使用 Xvfb 或桌面会话验证。</p>
+          <p class="section-intro">选择对应系统的安装包完成安装，打开应用即可开始使用。</p>
         </div>
         <ol class="steps">
           <li>
-            <h3>Windows</h3>
-            <p>运行 <code>WSPViewer_<span data-version>0.2.0</span>_setup.exe</code>，按向导安装；安装完成后从开始菜单启动。</p>
+            <h3>下载安装包</h3>
+            <p>根据电脑系统选择 Windows 或 Ubuntu 安装包。</p>
           </li>
           <li>
-            <h3>Ubuntu</h3>
-            <p>执行安装命令，然后从应用菜单启动 <code>WSPViewer</code>，或直接运行 <code>WSPViewer</code>。</p>
-            <pre><code>sudo apt install ./wspviewer_0.2.0_amd64.deb</code></pre>
+            <h3>完成安装</h3>
+            <p>Windows 双击安装程序并按提示完成安装；Ubuntu 打开安装包后按提示安装。</p>
           </li>
           <li>
-            <h3>显式指定数据库</h3>
-            <p>需要查看其他数据库时，传入 <code>--db</code>；显式路径不会被默认搜索替换。</p>
-            <pre><code>WSPViewer --db /path/to/rules.db</code></pre>
+            <h3>打开应用</h3>
+            <p>从开始菜单或应用菜单启动 WSPViewer，选择区域与能源类型，即可查阅指标与原文出处。</p>
           </li>
         </ol>
-        <div class="db-lookup">
-          <h3>未指定 --db 时的查找顺序</h3>
-          <p>按以下顺序找到第一个存在的文件即停止：</p>
-          <ol>
-            <li>当前工作目录的 <code>rules.db</code></li>
-            <li>可执行文件同目录的 <code>rules.db</code></li>
-            <li>可执行文件同目录 <code>data/rules.db</code></li>
-            <li>Linux：<code>/usr/share/wspviewer/rules.db</code>、<code>/usr/lib/wspviewer/rules.db</code></li>
-            <li>Windows：<code>%PROGRAMDATA%/WSPViewer/rules.db</code></li>
-          </ol>
-          <p>找不到时，应用会列出实际搜索过的路径；Windows 弹出原生错误对话框，Linux 输出到标准错误。</p>
-        </div>
       </div>
     </section>
   </main>

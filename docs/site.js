@@ -55,8 +55,6 @@
         setAssetLinks("windows", asset.browser_download_url);
       } else if (/^wspviewer_.*_amd64\.deb$/i.test(asset.name)) {
         setAssetLinks("linux", asset.browser_download_url);
-      } else if (asset.name === "SHA256SUMS") {
-        setAssetLinks("checksums", asset.browser_download_url);
       }
     }
     return true;
@@ -92,9 +90,8 @@
     if (!note) return;
     if (release && release.tag_name) {
       note.innerHTML =
-        `<strong>发布状态：</strong>已同步 GitHub 最新 Release（${release.tag_name}）。` +
-        `下载按钮与校验文件已指向该版本资产；如遇 404，请前往 ` +
-        `<a href="${release.html_url}">GitHub Release</a> 查看附件。`;
+        `<strong>最新版本：</strong>${release.tag_name}。下载按钮已指向该版本；如暂时无法下载，请前往 ` +
+        `<a href="${release.html_url}">发布页面</a> 查看。`;
     } else if (initialNote) {
       note.innerHTML = initialNote;
     }

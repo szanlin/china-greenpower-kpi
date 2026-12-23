@@ -13,11 +13,7 @@
       "size": "10.7 MB",
       "sha256": "b5ba8b89bab4675bdbd4d9bc2b4b48b4f17c8271d22390c487cf4cadd2324556",
       "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.0/wspviewer_0.2.0_amd64.deb"
-    },
-    "checksums": {
-      "name": "SHA256SUMS",
-      "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.0/SHA256SUMS"
     }
   },
-  "notes": "Windows setup and Ubuntu package include rules.db; download an installer to get the application and database together."
+  "notes": "选择对应系统的安装包下载并安装，打开应用即可离线查阅全部内容。"
 }
