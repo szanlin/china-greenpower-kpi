@@ -17,7 +17,13 @@
     "checksums": {
       "name": "SHA256SUMS",
       "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.0/SHA256SUMS"
+    },
+    "database": {
+      "name": "rules.db",
+      "size": "3.5 MB",
+      "sha256": "4301043b9b600cd270d1d2c9d75777389fc3d50431b64318f1d7f2d9aa705dd6",
+      "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.0/rules.db"
     }
   },
-  "notes": "Windows setup includes WSPViewer.exe and rules.db; Ubuntu package targets Ubuntu 24.04+."
+  "notes": "Windows setup includes WSPViewer.exe and rules.db; standalone rules.db is published for manual replacement; Ubuntu package targets Ubuntu 24.04+."
 }
