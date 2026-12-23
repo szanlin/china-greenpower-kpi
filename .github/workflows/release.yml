@@ -70,10 +70,15 @@ jobs:
           if [ -f rules.db ]; then
             echo "Using checked-out rules.db."
           else
+            # 数据未随版本变化时允许回退到既有数据 Release（SHA256 校验保证内容一致）。
             WSP_DB_URL="https://github.com/szanlin/china-greenpower-kpi/releases/download/wsp-data-v${RELEASE_VERSION}/rules.db.gz"
-            echo "Downloading compressed rules.db from the repository data release."
-            curl --fail --location --silent --show-error --retry 3 \
-              "$WSP_DB_URL" --output /tmp/rules.db.gz
+            if ! curl --fail --location --silent --show-error --retry 3 \
+              "$WSP_DB_URL" --output /tmp/rules.db.gz; then
+              echo "wsp-data-v${RELEASE_VERSION} not found; falling back to wsp-data-v0.2.0 (same data)."
+              WSP_DB_URL="https://github.com/szanlin/china-greenpower-kpi/releases/download/wsp-data-v0.2.0/rules.db.gz"
+              curl --fail --location --silent --show-error --retry 3 \
+                "$WSP_DB_URL" --output /tmp/rules.db.gz
+            fi
             printf '%s  %s\n' "$WSP_DB_SHA256" /tmp/rules.db.gz | sha256sum --check --status
             gzip --decompress --stdout /tmp/rules.db.gz > rules.db
             echo "Provisioned rules.db from $WSP_DB_URL"
