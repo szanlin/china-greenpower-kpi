@@ -387,53 +387,6 @@ impl Viewer {
             .into_any_element()
     }
 
-    /// 概览统计卡：图标芯片 + 大数字 + 标签。
-    fn stat_card(
-        &self,
-        metrics: &LayoutMetrics,
-        icon: AnyElement,
-        value: String,
-        label: &str,
-    ) -> AnyElement {
-        self.card(metrics)
-            .flex_1()
-            .min_w(metrics.px(140.))
-            .p(metrics.px(16.))
-            .child(
-                h_flex()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        h_flex()
-                            .size(metrics.control_height())
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .rounded(metrics.radius())
-                            .bg(self.theme.primary.opacity(0.12))
-                            .child(icon),
-                    )
-                    .child(
-                        v_flex()
-                            .gap_0p5()
-                            .child(
-                                div()
-                                    .text_size(metrics.type_title())
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(self.theme.foreground)
-                                    .child(value),
-                            )
-                            .child(
-                                div()
-                                    .text_size(metrics.type_label())
-                                    .text_color(self.theme.muted_foreground)
-                                    .child(label.to_string()),
-                            ),
-                    ),
-            )
-            .into_any_element()
-    }
-
     fn region_counts(&self, region_id: &str) -> (usize, usize) {
         let scenes = self
             .scenes
@@ -769,7 +722,7 @@ impl Render for Viewer {
         let metrics = self.layout_metrics(window);
 
         // 侧栏：当前能源的区域卡片列表（名称 + 适用省份 + 场景/指标计数）。
-        let (energy_regions, energy_scenes, energy_metrics) = self.energy_counts();
+        let (energy_regions, _, _) = self.energy_counts();
         let mut region_cards = v_flex().gap_2().p(metrics.px(12.));
         for r in self.regions.iter().filter(|r| r.energy == self.energy) {
             let id = r.id.clone();
@@ -885,7 +838,7 @@ impl Render for Viewer {
                     .child(region_cards),
             );
 
-        // 右侧内容列整栏滚动：工具栏、统计、场景、指标与详情一起走，避免下半截滚动区过矮。
+        // 右侧内容列整栏滚动：工具栏、场景、指标与详情一起走，避免下半截滚动区过矮。
         let mut body = v_flex()
             .w_full()
             .min_h_full()
@@ -938,59 +891,6 @@ impl Render for Viewer {
                         .gap_3()
                         .child(energy_switch)
                         .child(search_box),
-                ),
-        );
-        // 概览统计带：当前能源的真实计数。
-        let energy_icon = if self.energy == "wind" {
-            Icon::default()
-                .data(include_bytes!("../assets/wind.svg"))
-                .text_color(self.theme.primary)
-                .into_any_element()
-        } else {
-            Icon::new(IconName::Sun)
-                .text_color(self.theme.primary)
-                .into_any_element()
-        };
-        body = body.child(
-            h_flex()
-                .w_full()
-                .gap_3()
-                .flex_wrap()
-                .child(self.stat_card(
-                    &metrics,
-                    energy_icon,
-                    self.energy_label().to_string(),
-                    "当前能源",
-                ))
-                .child(
-                    self.stat_card(
-                        &metrics,
-                        Icon::new(IconName::Map)
-                            .text_color(self.theme.primary)
-                            .into_any_element(),
-                        energy_regions.to_string(),
-                        "区域",
-                    ),
-                )
-                .child(
-                    self.stat_card(
-                        &metrics,
-                        Icon::new(IconName::BookOpen)
-                            .text_color(self.theme.primary)
-                            .into_any_element(),
-                        energy_scenes.to_string(),
-                        "场景",
-                    ),
-                )
-                .child(
-                    self.stat_card(
-                        &metrics,
-                        Icon::new(IconName::FileText)
-                            .text_color(self.theme.primary)
-                            .into_any_element(),
-                        energy_metrics.to_string(),
-                        "考核指标",
-                    ),
                 ),
         );
         body = body.child(self.hits_view(&metrics, cx));
