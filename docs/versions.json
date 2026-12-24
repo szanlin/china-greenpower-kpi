@@ -5,13 +5,13 @@
     "windows": {
       "name": "WSPViewer_0.2.2_setup.exe",
       "size": "7.2 MB",
-      "sha256": "af983b154c29a9c7fa9cd9d90e5e7bfb2c7ffbb4218db13bb26f2ad0ae719a50",
+      "sha256": "50371f621fdce8f223e07edff832e4ab3e5b00e3d351bd2bd1c826ad3936504f",
       "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.2/WSPViewer_0.2.2_setup.exe"
     },
     "linux": {
       "name": "wspviewer_0.2.2_amd64.deb",
       "size": "10.3 MB",
-      "sha256": "8cd1ce54b18896f99ffc7f4ff8e76ce6a252234b287d622a785e1531052579dd",
+      "sha256": "2d5f2ef85a7388b55c12c7595b639a1813524bd5c3da25f8c3990c5889906922",
       "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.2.2/wspviewer_0.2.2_amd64.deb"
     }
   },
