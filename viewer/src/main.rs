@@ -23,10 +23,10 @@ mod layout;
 mod model;
 mod province;
 mod settings;
+mod theme;
 
-use gpui_kit::component::theme::Theme;
 use gpui_kit::prelude::*;
-use gpui_kit::{hsla, px, rgb, size, WindowBounds, WindowOptions};
+use gpui_kit::{px, size, WindowBounds, WindowOptions};
 
 use model::Store;
 
@@ -63,73 +63,8 @@ fn main() {
                 }
             }
 
-            // 冷调蓝灰主题 + 靛蓝主色 + 圆角 6（对比度见 specs.md §9）。
-            Theme::update(cx, |theme| {
-                let white = hsla(0., 0., 1., 1.);
-                let accent = hsla(0.6159, 0.725, 0.529, 1.); // 靛蓝
-                let accent_hover = hsla(0.6159, 0.725, 0.47, 1.);
-                let accent_active = hsla(0.6159, 0.725, 0.42, 1.);
-                let fg = hsla(0.62, 0.24, 0.14, 1.);
-                let muted_fg = hsla(0.61, 0.14, 0.40, 1.);
-                let muted = hsla(0.61, 0.30, 0.965, 1.);
-                let border = hsla(0.61, 0.22, 0.90, 1.);
-                let surface = hsla(0.61, 0.30, 0.975, 1.);
-
-                // 底色与文字
-                theme.colors.background = white;
-                theme.colors.foreground = fg;
-                theme.colors.muted = muted;
-                theme.colors.muted_foreground = muted_fg;
-                theme.colors.border = border;
-                theme.colors.input = hsla(0.61, 0.22, 0.84, 1.);
-
-                // 主色
-                theme.colors.primary = accent;
-                theme.colors.primary_hover = accent_hover;
-                theme.colors.primary_active = accent_active;
-                theme.colors.primary_foreground = white;
-                theme.colors.accent = accent;
-                theme.colors.accent_foreground = white;
-                theme.colors.ring = accent;
-                theme.colors.link = accent;
-                theme.colors.link_hover = accent_hover;
-                theme.colors.link_active = accent_active;
-                theme.colors.selection = hsla(0.6159, 0.725, 0.529, 0.18);
-                theme.colors.list_active = hsla(0.6159, 0.725, 0.529, 0.12);
-
-                // 语义状态色：阈值红（#c52c32）与 danger 保持同一来源。
-                theme.colors.red = rgb(0xc52c32).into();
-                theme.colors.danger = rgb(0xc52c32).into();
-                theme.colors.danger_foreground = white;
-
-                // 次级表面（Tag / segmented 轨道）
-                theme.colors.secondary = hsla(0.61, 0.28, 0.95, 1.);
-                theme.colors.secondary_hover = hsla(0.61, 0.28, 0.92, 1.);
-                theme.colors.secondary_active = hsla(0.61, 0.28, 0.88, 1.);
-                theme.colors.secondary_foreground = hsla(0.62, 0.22, 0.20, 1.);
-
-                // Tab
-                theme.colors.tab_bar = hsla(0.61, 0.30, 0.95, 1.);
-                theme.colors.tab_bar_segmented = hsla(0.61, 0.30, 0.95, 1.);
-                theme.colors.tab_active = white;
-                theme.colors.tab_active_foreground = accent_active;
-                theme.colors.tab_foreground = hsla(0.61, 0.14, 0.38, 1.);
-
-                // 侧栏 / 标题栏 / 状态栏
-                theme.colors.sidebar = surface;
-                theme.colors.sidebar_foreground = hsla(0.62, 0.22, 0.20, 1.);
-                theme.colors.sidebar_accent = hsla(0.6159, 0.725, 0.529, 0.10);
-                theme.colors.sidebar_accent_foreground = hsla(0.6159, 0.65, 0.40, 1.);
-                theme.colors.sidebar_border = border;
-                theme.colors.title_bar = surface;
-                theme.colors.title_bar_border = border;
-                theme.colors.status_bar = surface;
-                theme.colors.status_bar_border = border;
-
-                theme.radius = px(6.);
-                theme.font_family = saved.font_family.clone().into();
-                theme.font_size = px(saved.font_size);
-            });
+            // 明 / 暗色板（靛蓝主色 + 阈值红），按保存的偏好应用。
+            theme::apply(cx, saved.dark_theme, &saved.font_family, saved.font_size);
 
             let store = match Store::open(&db_path) {
                 Ok(s) => s,
