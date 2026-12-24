@@ -66,16 +66,16 @@ pub(crate) mod map_palette {
     }
     pub fn unselected_fill() -> Hsla {
         if dark() {
-            hsla(0.61, 0.22, 0.22, 1.0)
+            hsla(0.61, 0.20, 0.26, 1.0)
         } else {
-            hsla(0.61, 0.30, 0.955, 1.0)
+            hsla(0.61, 0.22, 0.91, 1.0)
         }
     }
     pub fn unselected_stroke() -> Hsla {
         if dark() {
-            hsla(0.61, 0.20, 0.34, 1.0)
+            hsla(0.61, 0.20, 0.36, 1.0)
         } else {
-            hsla(0.61, 0.22, 0.80, 1.0)
+            hsla(0.61, 0.24, 0.74, 1.0)
         }
     }
     pub fn boundary() -> Hsla {
@@ -693,10 +693,11 @@ pub fn infographic_card(
         .w_full()
         .gap_3()
         .p(metrics.px(16.))
-        .rounded_md()
-        .bg(theme.background)
+        .rounded(metrics.radius_lg())
+        .bg(theme.popover)
         .border_1()
-        .border_color(theme.border);
+        .border_color(theme.border)
+        .shadow_md();
 
     // 标题行：能源徽标 + 区域名 + 覆盖省份计数（窄栏允许换行）。
     card = card.child(
@@ -707,25 +708,25 @@ pub fn infographic_card(
             .gap_2()
             .child(
                 div()
-                    .px(metrics.px(6.))
-                    .py(metrics.px(2.))
-                    .rounded(metrics.px(4.))
+                    .px(metrics.px(8.))
+                    .py(metrics.px(3.))
+                    .rounded_full()
                     .bg(energy_color.opacity(0.14))
-                    .text_size(metrics.px(11.))
+                    .text_size(metrics.type_label())
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(energy_color)
                     .child(energy_name),
             )
             .child(
                 div()
-                    .text_size(metrics.px(14.))
+                    .text_size(metrics.type_heading())
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
                     .child(format!("{} · 覆盖省份", region.name)),
             )
             .child(
                 div()
-                    .text_size(metrics.px(11.))
+                    .text_size(metrics.type_caption())
                     .text_color(theme.muted_foreground)
                     .child(format!("共 {count} 个省级行政区")),
             ),
@@ -740,8 +741,9 @@ pub fn infographic_card(
     let map_el = div()
         .w_full()
         .h(map_height)
-        .rounded(metrics.px(6.))
+        .rounded(metrics.radius())
         .overflow_hidden()
+        .bg(map_palette::canvas_fill())
         .child(
             canvas(
                 move |_bounds, _window, _cx| {},
@@ -781,7 +783,7 @@ pub fn infographic_card(
                 )
                 .child(
                     div()
-                        .text_size(metrics.px(11.))
+                        .text_size(metrics.type_caption())
                         .text_color(theme.muted_foreground)
                         .child("适用省份"),
                 ),
@@ -800,7 +802,7 @@ pub fn infographic_card(
                 )
                 .child(
                     div()
-                        .text_size(metrics.px(11.))
+                        .text_size(metrics.type_caption())
                         .text_color(theme.muted_foreground)
                         .child("其他省份"),
                 ),
@@ -817,7 +819,7 @@ pub fn infographic_card(
                 )
                 .child(
                     div()
-                        .text_size(metrics.px(11.))
+                        .text_size(metrics.type_caption())
                         .text_color(theme.muted_foreground)
                         .child("区域界线（含南海诸岛）"),
                 ),
@@ -828,13 +830,11 @@ pub fn infographic_card(
     for label in &labels {
         tags = tags.child(
             div()
-                .px(metrics.px(7.))
-                .py(metrics.px(2.))
-                .rounded(metrics.px(4.))
-                .bg(energy_color.opacity(0.10))
-                .border_1()
-                .border_color(energy_color.opacity(0.30))
-                .text_size(metrics.px(11.))
+                .px(metrics.px(8.))
+                .py(metrics.px(3.))
+                .rounded_full()
+                .bg(energy_color.opacity(0.14))
+                .text_size(metrics.type_label())
                 .text_color(theme.foreground)
                 .child(label.clone()),
         );
@@ -842,7 +842,7 @@ pub fn infographic_card(
     if labels.is_empty() {
         tags = tags.child(
             div()
-                .text_size(metrics.px(11.))
+                .text_size(metrics.type_caption())
                 .text_color(theme.muted_foreground)
                 .child("该区域未配置适用省份清单"),
         );

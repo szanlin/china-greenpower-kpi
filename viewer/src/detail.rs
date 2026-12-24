@@ -3,9 +3,9 @@
 //!
 //! 视觉约定（见 specs.md §9）：
 //! - 全卡只有阈值面板一处强视觉；其余为克制的标签 + 正文。
-//! - 阈值面板左侧 4px 靛蓝竖条 + 浅灰底，阈值本身用红色大号字（22px）。
-//! - 类型尺度（未缩放基准，随设置字号按 `font_size / 16` 缩放）：
-//!   标题 22 / 阈值 22 / 小标题 12 / 正文 13 / 注释 11。
+//! - 阈值面板左侧 4px 靛蓝竖条 + 浅灰底，阈值本身用红色大号字（20px）。
+//! - 类型尺度与 `layout.rs` 共用（未缩放基准，随设置字号按 `font_size / 16` 缩放）：
+//!   标题 20 / 阈值 20 / 小标题 12 / 正文 14 / 注释 12。
 
 use gpui_kit::component::{
     h_flex, link::Link, tag::Tag, theme::Theme, v_flex, Icon, IconName, Sizable as _,
@@ -18,11 +18,11 @@ use gpui_kit::{
 use crate::html::{self, Line, MethodLine};
 use crate::model::{Metric, Store};
 
-const TITLE: f32 = 22.;
-const THRESHOLD: f32 = 22.;
-const BODY: f32 = 13.;
-const LABEL: f32 = 12.;
-const NOTE: f32 = 11.;
+const TITLE: f32 = crate::layout::TYPE_TITLE;
+const THRESHOLD: f32 = crate::layout::TYPE_TITLE;
+const BODY: f32 = crate::layout::TYPE_BODY;
+const LABEL: f32 = crate::layout::TYPE_LABEL;
+const NOTE: f32 = crate::layout::TYPE_CAPTION;
 
 /// 显式文字尺寸：与 `layout.rs` 共用同一字号缩放因子（基准 16px）。
 fn scale(theme: &Theme, base: f32) -> Pixels {
@@ -34,6 +34,19 @@ fn threshold_color(theme: &Theme) -> Hsla {
     theme.red
 }
 
+/// 详情卡片表面：与 app.rs 卡片一致（圆角 + 细边框 + 轻阴影）。
+fn card(theme: &Theme) -> gpui_kit::Div {
+    div()
+        .w_full()
+        .min_w_0()
+        .p(scale(theme, 16.))
+        .rounded(scale(theme, crate::layout::RADIUS_LG))
+        .bg(theme.popover)
+        .border_1()
+        .border_color(theme.border)
+        .shadow_md()
+}
+
 /// 指标核心区：标题行 + 阈值签名面板 + 三列元信息（右上栏）。
 pub fn detail_core(
     metric: &Metric,
@@ -41,7 +54,7 @@ pub fn detail_core(
     scene_label: &str,
     theme: &Theme,
 ) -> AnyElement {
-    let mut card = v_flex().w_full().min_w_0().gap_5();
+    let mut card = v_flex().w_full().min_w_0().gap_4();
 
     // 1. 标题行
     card = card.child(
@@ -51,7 +64,6 @@ pub fn detail_core(
             .flex_wrap()
             .child(
                 Tag::primary()
-                    .small()
                     .text_size(scale(theme, NOTE))
                     .child(format!("指标 {}", metric.idx + 1)),
             )
@@ -76,7 +88,7 @@ pub fn detail_core(
     // 3. 元信息条
     card = card.child(meta_strip(metric, theme));
 
-    card.into_any_element()
+    self::card(theme).child(card).into_any_element()
 }
 
 /// 指标明细区：考核方式 + 免考条件 + 引用来源（下方换行整行展示）。
@@ -87,7 +99,7 @@ pub fn detail_extras(
     store: &Store,
     theme: &Theme,
 ) -> AnyElement {
-    let mut card = v_flex().w_full().min_w_0().gap_5();
+    let mut card = v_flex().w_full().min_w_0().gap_4();
 
     // 4. 考核方式
     if let Some(html) = metric
@@ -104,7 +116,7 @@ pub fn detail_extras(
             for line in &lines {
                 block = block.child(method_line(line, theme));
             }
-            card = card.child(block);
+            card = card.child(self::card(theme).child(block));
         }
     }
 
@@ -125,11 +137,17 @@ pub fn detail_extras(
                     h_flex()
                         .items_start()
                         .gap_2()
+                        .px(scale(theme, 10.))
+                        .py(scale(theme, 8.))
+                        .rounded(scale(theme, crate::layout::RADIUS))
+                        .bg(theme.muted.opacity(0.7))
                         .child(
                             div()
-                                .text_size(scale(theme, BODY))
-                                .text_color(theme.muted_foreground)
-                                .child("•"),
+                                .mt(scale(theme, 6.))
+                                .size(scale(theme, 6.))
+                                .rounded_full()
+                                .bg(theme.primary.opacity(0.7))
+                                .flex_none(),
                         )
                         .child(
                             div()
@@ -141,18 +159,18 @@ pub fn detail_extras(
                         ),
                 );
             }
-            card = card.child(block);
+            card = card.child(self::card(theme).child(block));
         }
     }
 
     // 6. 引用来源（文档名 + 页码 + 官方链接）
-    card = card.child(sources_block(
+    card = card.child(self::card(theme).child(sources_block(
         metric,
         region_id,
         region_sort_order,
         store,
         theme,
-    ));
+    )));
 
     card.into_any_element()
 }
@@ -166,18 +184,25 @@ fn section_label(text: &str, theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-/// 带图标的小标题（12px semibold muted）；`value_line` 的冒号子标题仍用无图标的
-/// [`section_label`]。
+/// 带图标的小标题；`value_line` 的冒号子标题仍用无图标的 [`section_label`]。
 fn icon_section_label(icon: IconName, text: &str, theme: &Theme) -> AnyElement {
     h_flex()
         .items_center()
-        .gap_1p5()
-        .child(Icon::new(icon).xsmall().text_color(theme.muted_foreground))
+        .gap_2()
+        .child(
+            h_flex()
+                .size(scale(theme, 22.))
+                .items_center()
+                .justify_center()
+                .rounded(scale(theme, 6.))
+                .bg(theme.primary.opacity(0.12))
+                .child(Icon::new(icon).small().text_color(theme.primary)),
+        )
         .child(
             div()
-                .text_size(scale(theme, LABEL))
+                .text_size(scale(theme, BODY))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme.muted_foreground)
+                .text_color(theme.foreground)
                 .child(text.to_string()),
         )
         .into_any_element()
@@ -186,33 +211,42 @@ fn icon_section_label(icon: IconName, text: &str, theme: &Theme) -> AnyElement {
 /// 阈值面板：唯一强视觉区域。空行转为节间距。
 fn threshold_panel(html: Option<&str>, theme: &Theme) -> AnyElement {
     let lines = html::parse_value(html.unwrap_or(""));
-    let mut panel = v_flex()
-        .gap_2()
-        .p_4()
-        .rounded_md()
-        .bg(theme.muted)
-        .border_l_4()
-        .border_color(theme.primary);
+    let mut body = v_flex().gap_2().flex_1().min_w_0();
+    let panel = h_flex()
+        .items_stretch()
+        .gap_3()
+        .p(scale(theme, 16.))
+        .rounded(scale(theme, crate::layout::RADIUS_LG))
+        .bg(theme.primary.opacity(0.08))
+        .border_1()
+        .border_color(theme.primary.opacity(0.18))
+        .child(
+            div()
+                .w(scale(theme, 4.))
+                .rounded_full()
+                .bg(theme.primary)
+                .flex_none(),
+        );
 
     if lines.is_empty() {
-        panel = panel.child(
+        body = body.child(
             div()
                 .text_size(scale(theme, BODY))
                 .text_color(theme.muted_foreground)
                 .child("未明确"),
         );
-        return panel.into_any_element();
+        return panel.child(body).into_any_element();
     }
 
     for line in &lines {
         if line.is_empty() {
-            panel = panel.child(div().h(scale(theme, 6.)));
+            body = body.child(div().h(scale(theme, 6.)));
             continue;
         }
-        panel = panel.child(value_line(line, theme));
+        body = body.child(value_line(line, theme));
     }
 
-    panel.into_any_element()
+    panel.child(body).into_any_element()
 }
 
 fn ends_with_colon(text: &str) -> bool {
@@ -330,6 +364,9 @@ fn meta_strip(metric: &Metric, theme: &Theme) -> AnyElement {
             .flex_1()
             .min_w(scale(theme, 160.))
             .gap_1()
+            .p(scale(theme, 12.))
+            .rounded(scale(theme, crate::layout::RADIUS))
+            .bg(theme.muted)
             .child(
                 div()
                     .text_size(scale(theme, LABEL))
@@ -341,14 +378,11 @@ fn meta_strip(metric: &Metric, theme: &Theme) -> AnyElement {
     };
 
     div()
-        .pt_3()
-        .border_t_1()
-        .border_color(theme.border)
         .child(
             h_flex()
                 .items_start()
                 .flex_wrap()
-                .gap_6()
+                .gap_3()
                 .child(column("考核范围", range, theme))
                 .child(column("采集分辨率", resolution, theme))
                 .child(column("上报要求", report, theme)),
@@ -396,21 +430,103 @@ fn muted_value(text: &str, theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-/// 考核方式一行：数字/序号用等宽加粗，其余正文；同字号下用 TextRun 拼接。
+fn method_plain(line: &MethodLine) -> String {
+    line.iter().map(|run| run.text.as_str()).collect()
+}
+
+fn method_step_number(line: &MethodLine) -> Option<String> {
+    let first = line.first()?;
+    if first.number {
+        let digits: String = first
+            .text
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
+        if !digits.is_empty() {
+            return Some(digits);
+        }
+    }
+    let text = method_plain(line);
+    let digits: String = text.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if digits.is_empty() {
+        return None;
+    }
+    let rest = text[digits.len()..].trim_start();
+    if rest.starts_with(['.', '、', '．']) {
+        Some(digits)
+    } else {
+        None
+    }
+}
+
+fn method_step_body(line: &MethodLine) -> String {
+    let text = method_plain(line);
+    if let Some(number) = method_step_number(line) {
+        let rest = text
+            .strip_prefix(&number)
+            .unwrap_or(&text)
+            .trim_start_matches(['.', '、', '．', ' ']);
+        rest.to_string()
+    } else {
+        text
+    }
+}
+
+/// 考核方式一行：冒号引导行作小节标题，序号行用圆形序号徽章。
 fn method_line(line: &MethodLine, theme: &Theme) -> AnyElement {
-    let mut text = String::new();
+    let text = method_plain(line);
+    if text.ends_with(['：', ':']) {
+        return div()
+            .pt(scale(theme, 2.))
+            .text_size(scale(theme, BODY))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(theme.foreground)
+            .child(text)
+            .into_any_element();
+    }
+
+    if let Some(number) = method_step_number(line) {
+        return h_flex()
+            .items_start()
+            .gap_2()
+            .px(scale(theme, 10.))
+            .py(scale(theme, 8.))
+            .rounded(scale(theme, crate::layout::RADIUS))
+            .bg(theme.muted.opacity(0.55))
+            .child(
+                h_flex()
+                    .size(scale(theme, 22.))
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .bg(theme.primary.opacity(0.16))
+                    .text_size(scale(theme, LABEL))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.primary)
+                    .child(number),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .pt(scale(theme, 1.))
+                    .text_size(scale(theme, BODY))
+                    .text_color(theme.foreground)
+                    .child(method_step_body(line)),
+            )
+            .into_any_element();
+    }
+
+    let mut styled = String::new();
     let mut runs = Vec::new();
     for run in line {
-        text.push_str(&run.text);
+        styled.push_str(&run.text);
         runs.push(TextRun {
             len: run.text.len(),
             font: Font {
-                family: if run.number {
-                    theme.mono_font_family.clone()
-                } else {
-                    theme.font_family.clone()
-                },
-                weight: if run.number || run.bold {
+                family: theme.font_family.clone(),
+                weight: if run.bold {
                     FontWeight::SEMIBOLD
                 } else {
                     FontWeight::NORMAL
@@ -425,7 +541,7 @@ fn method_line(line: &MethodLine, theme: &Theme) -> AnyElement {
     }
     div()
         .text_size(scale(theme, BODY))
-        .child(StyledText::new(SharedString::from(text)).with_runs(runs))
+        .child(StyledText::new(SharedString::from(styled)).with_runs(runs))
         .into_any_element()
 }
 
@@ -440,12 +556,10 @@ fn sources_block(
     let sources = store.metric_sources(metric.id).unwrap_or_default();
     let links = store.source_links(region_sort_order).unwrap_or_default();
 
-    let mut block = v_flex()
-        .gap_2()
-        .pt_3()
-        .border_t_1()
-        .border_color(theme.border)
-        .child(icon_section_label(IconName::BookOpen, "引用来源", theme));
+    let mut block =
+        v_flex()
+            .gap_2()
+            .child(icon_section_label(IconName::BookOpen, "引用来源", theme));
 
     if sources.is_empty() {
         block = block.child(muted_value("无关联原文页", theme));
@@ -462,18 +576,23 @@ fn sources_block(
                         "src-{region_id}-{}-{i}",
                         metric.id
                     )))
-                    .items_baseline()
-                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
                     .gap_2()
+                    .px(scale(theme, 10.))
+                    .py(scale(theme, 8.))
+                    .rounded(scale(theme, crate::layout::RADIUS))
+                    .bg(theme.muted.opacity(0.7))
                     .child(
                         div()
+                            .flex_1()
+                            .min_w_0()
                             .text_size(scale(theme, BODY))
                             .text_color(theme.foreground)
                             .child(name),
                     )
                     .child(
                         Tag::secondary()
-                            .small()
                             .text_size(scale(theme, NOTE))
                             .child(format!("第 {} 页", src.page + 1)),
                     ),
@@ -489,7 +608,7 @@ fn sources_block(
                 .pt_1()
                 .child(
                     Icon::new(IconName::ExternalLink)
-                        .xsmall()
+                        .small()
                         .text_color(theme.muted_foreground),
                 )
                 .child(
@@ -507,10 +626,17 @@ fn sources_block(
                 link.label.clone()
             };
             block = block.child(
-                Link::new(SharedString::from(format!("src-link-{region_id}-{i}")))
-                    .href(SharedString::from(link.url.clone()))
-                    .text_size(scale(theme, BODY))
-                    .child(label),
+                div()
+                    .px(scale(theme, 10.))
+                    .py(scale(theme, 8.))
+                    .rounded(scale(theme, crate::layout::RADIUS))
+                    .bg(theme.muted.opacity(0.7))
+                    .child(
+                        Link::new(SharedString::from(format!("src-link-{region_id}-{i}")))
+                            .href(SharedString::from(link.url.clone()))
+                            .text_size(scale(theme, BODY))
+                            .child(label),
+                    ),
             );
         }
     }

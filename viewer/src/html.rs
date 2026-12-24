@@ -371,6 +371,30 @@ impl MethodParser {
     }
 }
 
+/// 指标卡摘要：跳过“对某一目标日：”这类冒号引导行，取第一条实质考核步骤。
+pub fn method_summary(html: &str) -> String {
+    for line in parse_method(html) {
+        let text: String = line.iter().map(|run| run.text.as_str()).collect();
+        let text = text.trim();
+        if text.is_empty() {
+            continue;
+        }
+        if text.ends_with(['：', ':']) {
+            continue;
+        }
+        let stripped = text
+            .trim_start_matches(|c: char| c.is_ascii_digit())
+            .trim_start_matches(['.', '、', '．'])
+            .trim();
+        return if stripped.is_empty() {
+            text.to_string()
+        } else {
+            stripped.to_string()
+        };
+    }
+    String::new()
+}
+
 /// 纯文本字段（考核范围/上报要求/免考条件等）：按 `<br>` 分行、去标签、
 /// 去尾部分号、丢空行。
 pub fn plain_lines(html: &str) -> Vec<String> {
@@ -662,5 +686,14 @@ mod tests {
         assert!(!lines[1][1].number);
         assert_eq!(lines[2][0].text, "2.使用平均预测功率");
         assert!(!lines[2][0].number);
+    }
+
+    #[test]
+    fn method_summary_skips_colon_heading() {
+        let summary = method_summary(
+            r##"对某一目标日：<br><span class="method-number">1</span>.分别计算各目标时刻的平均预测功率<br>2.使用平均预测功率"##,
+        );
+        assert_eq!(summary, "分别计算各目标时刻的平均预测功率");
+        assert!(method_summary("").is_empty());
     }
 }
