@@ -27,8 +27,9 @@ pub fn apply(cx: &mut App, dark: bool, font_family: &str, font_size: f32) {
         } else {
             light_palette(theme);
         }
-        theme.radius = px(8.);
-        theme.radius_lg = px(12.);
+        let scale = crate::layout::scale_for_font_size(font_size);
+        theme.radius = px(crate::layout::RADIUS * scale);
+        theme.radius_lg = px(crate::layout::RADIUS_LG * scale);
         theme.font_family = family.into();
         theme.font_size = px(font_size);
     });
@@ -39,11 +40,11 @@ fn light_palette(theme: &mut Theme) {
     let accent = hsla(0.6159, 0.725, 0.50, 1.);
     let accent_hover = hsla(0.6159, 0.725, 0.45, 1.);
     let accent_active = hsla(0.6159, 0.725, 0.40, 1.);
-    let fg = hsla(0.62, 0.24, 0.14, 1.);
-    let muted_fg = hsla(0.61, 0.14, 0.38, 1.);
-    let canvas = hsla(0.61, 0.30, 0.962, 1.);
-    let muted = hsla(0.61, 0.28, 0.935, 1.);
-    let border = hsla(0.61, 0.22, 0.885, 1.);
+    let fg = hsla(0.62, 0.26, 0.13, 1.);
+    let muted_fg = hsla(0.61, 0.12, 0.40, 1.);
+    let canvas = hsla(0.61, 0.24, 0.948, 1.);
+    let muted = hsla(0.61, 0.22, 0.942, 1.);
+    let border = hsla(0.61, 0.16, 0.86, 1.);
     let red: gpui_kit::Hsla = rgb(0xc52c32).into();
     let green = hsla(0.36, 0.55, 0.32, 1.);
 
@@ -85,7 +86,7 @@ fn light_palette(theme: &mut Theme) {
     c.tab_active = white;
     c.tab_active_foreground = accent_active;
     c.tab_foreground = muted_fg;
-    c.sidebar = hsla(0.61, 0.30, 0.972, 1.);
+    c.sidebar = hsla(0.61, 0.22, 0.968, 1.);
     c.sidebar_foreground = hsla(0.62, 0.22, 0.20, 1.);
     c.sidebar_accent = accent.opacity(0.10);
     c.sidebar_accent_foreground = hsla(0.6159, 0.65, 0.38, 1.);
@@ -97,12 +98,12 @@ fn light_palette(theme: &mut Theme) {
 }
 
 fn dark_palette(theme: &mut Theme) {
-    let canvas = hsla(0.62, 0.28, 0.095, 1.);
-    let card = hsla(0.62, 0.24, 0.14, 1.);
-    let fg = hsla(0.61, 0.20, 0.92, 1.);
-    let muted_fg = hsla(0.61, 0.14, 0.66, 1.);
-    let muted = hsla(0.62, 0.20, 0.185, 1.);
-    let border = hsla(0.62, 0.18, 0.24, 1.);
+    let canvas = hsla(0.62, 0.32, 0.075, 1.);
+    let card = hsla(0.62, 0.22, 0.148, 1.);
+    let fg = hsla(0.61, 0.18, 0.94, 1.);
+    let muted_fg = hsla(0.61, 0.12, 0.70, 1.);
+    let muted = hsla(0.62, 0.18, 0.205, 1.);
+    let border = hsla(0.62, 0.16, 0.28, 1.);
     let accent = hsla(0.6159, 0.80, 0.68, 1.);
     let accent_hover = hsla(0.6159, 0.82, 0.72, 1.);
     let accent_active = hsla(0.6159, 0.84, 0.76, 1.);
@@ -149,7 +150,7 @@ fn dark_palette(theme: &mut Theme) {
     c.tab_active = hsla(0.62, 0.24, 0.23, 1.);
     c.tab_active_foreground = accent_active;
     c.tab_foreground = muted_fg;
-    c.sidebar = hsla(0.62, 0.26, 0.115, 1.);
+    c.sidebar = hsla(0.62, 0.28, 0.095, 1.);
     c.sidebar_foreground = hsla(0.61, 0.18, 0.86, 1.);
     c.sidebar_accent = accent.opacity(0.16);
     c.sidebar_accent_foreground = accent_active;

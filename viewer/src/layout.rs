@@ -13,9 +13,11 @@ pub const SIDEBAR_WIDTH: f32 = 240.0;
 /// 侧栏拖拽范围（基准 px）。
 pub const SIDEBAR_MIN: f32 = 200.0;
 pub const SIDEBAR_MAX: f32 = 340.0;
-/// 搜索框（基准 px）。
+/// 搜索框（基准 px）。高度与中号输入框 / 按钮对齐。
 pub const SEARCH_WIDTH: f32 = 300.0;
-pub const SEARCH_HEIGHT: f32 = 30.0;
+pub const SEARCH_HEIGHT: f32 = 32.0;
+/// 中号控件高度（按钮、输入框，基准 px）。
+pub const CONTROL_HEIGHT: f32 = 32.0;
 /// 地图信息图卡片（基准 px）。
 pub const MAP_CARD_WIDTH: f32 = 360.0;
 pub const MAP_CARD_MIN_WIDTH: f32 = 256.0;
@@ -25,16 +27,27 @@ pub const CORE_MIN_WIDTH: f32 = 340.0;
 pub const CONTENT_MAX_WIDTH: f32 = 1160.0;
 /// 内容区与行内边距（基准 px）。
 pub const CONTENT_PADDING: f32 = 20.0;
-/// 标题栏高度（基准 px）。
-pub const TITLE_BAR_HEIGHT: f32 = 34.0;
+/// 标题栏高度（基准 px），容纳品牌双行与中号图标按钮。
+pub const TITLE_BAR_HEIGHT: f32 = 44.0;
+/// 状态栏高度（基准 px）。
+pub const STATUS_BAR_HEIGHT: f32 = 28.0;
+/// 圆角（基准 px）。
+pub const RADIUS: f32 = 8.0;
+pub const RADIUS_LG: f32 = 12.0;
+/// 类型尺度（基准 px，随设置字号缩放）。
+pub const TYPE_TITLE: f32 = 20.0;
+pub const TYPE_HEADING: f32 = 15.0;
+pub const TYPE_BODY: f32 = 14.0;
+pub const TYPE_LABEL: f32 = 12.0;
+pub const TYPE_CAPTION: f32 = 12.0;
 /// 设置面板尺寸（基准 px）。
-pub const SETTINGS_TOP_GAP: f32 = 6.0;
+pub const SETTINGS_TOP_GAP: f32 = 8.0;
 pub const SETTINGS_RIGHT: f32 = 16.0;
-pub const SETTINGS_WIDTH: f32 = 320.0;
-pub const SETTINGS_MAX_HEIGHT: f32 = 440.0;
+pub const SETTINGS_WIDTH: f32 = 336.0;
+pub const SETTINGS_MAX_HEIGHT: f32 = 480.0;
 pub const SETTINGS_FONT_LIST_HEIGHT: f32 = 240.0;
-pub const SETTINGS_FONT_ROW_HEIGHT: f32 = 28.0;
-pub const SETTINGS_FONT_INPUT_HEIGHT: f32 = 30.0;
+pub const SETTINGS_FONT_ROW_HEIGHT: f32 = 32.0;
+pub const SETTINGS_FONT_INPUT_HEIGHT: f32 = 32.0;
 /// 字体虚拟列表行宽（仅用于测量，基准 px）。
 pub const FONT_ROW_WIDTH: f32 = 280.0;
 
@@ -80,6 +93,42 @@ impl LayoutMetrics {
 
     pub fn title_bar_height(&self) -> Pixels {
         self.px(TITLE_BAR_HEIGHT)
+    }
+
+    pub fn status_bar_height(&self) -> Pixels {
+        self.px(STATUS_BAR_HEIGHT)
+    }
+
+    pub fn control_height(&self) -> Pixels {
+        self.px(CONTROL_HEIGHT)
+    }
+
+    pub fn radius(&self) -> Pixels {
+        self.px(RADIUS)
+    }
+
+    pub fn radius_lg(&self) -> Pixels {
+        self.px(RADIUS_LG)
+    }
+
+    pub fn type_title(&self) -> Pixels {
+        self.px(TYPE_TITLE)
+    }
+
+    pub fn type_heading(&self) -> Pixels {
+        self.px(TYPE_HEADING)
+    }
+
+    pub fn type_body(&self) -> Pixels {
+        self.px(TYPE_BODY)
+    }
+
+    pub fn type_label(&self) -> Pixels {
+        self.px(TYPE_LABEL)
+    }
+
+    pub fn type_caption(&self) -> Pixels {
+        self.px(TYPE_CAPTION)
     }
 
     pub fn sidebar_width(&self) -> Pixels {
@@ -182,10 +231,12 @@ mod tests {
         assert_eq!(large.sidebar_width(), px(300.0));
         assert_eq!(small.map_card_width(), px(270.0));
         assert_eq!(large.map_card_width(), px(450.0));
-        assert_eq!(small.search_height(), px(22.5));
-        assert_eq!(large.search_height(), px(37.5));
-        assert_eq!(small.title_bar_height(), px(25.5));
-        assert_eq!(large.title_bar_height(), px(42.5));
+        assert_eq!(small.search_height(), px(24.0));
+        assert_eq!(large.search_height(), px(40.0));
+        assert_eq!(small.title_bar_height(), px(33.0));
+        assert_eq!(large.title_bar_height(), px(55.0));
+        assert_eq!(small.control_height(), px(24.0));
+        assert_eq!(large.control_height(), px(40.0));
     }
 
     #[test]
