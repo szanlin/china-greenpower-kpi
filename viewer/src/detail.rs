@@ -34,6 +34,19 @@ fn threshold_color(theme: &Theme) -> Hsla {
     theme.red
 }
 
+/// 详情卡片表面：与 app.rs 卡片一致（圆角 + 细边框 + 轻阴影）。
+fn card(theme: &Theme) -> gpui_kit::Div {
+    div()
+        .w_full()
+        .min_w_0()
+        .p(scale(theme, 16.))
+        .rounded(scale(theme, 12.))
+        .bg(theme.popover)
+        .border_1()
+        .border_color(theme.border)
+        .shadow_sm()
+}
+
 /// 指标核心区：标题行 + 阈值签名面板 + 三列元信息（右上栏）。
 pub fn detail_core(
     metric: &Metric,
@@ -41,7 +54,7 @@ pub fn detail_core(
     scene_label: &str,
     theme: &Theme,
 ) -> AnyElement {
-    let mut card = v_flex().w_full().min_w_0().gap_5();
+    let mut card = v_flex().w_full().min_w_0().gap_4();
 
     // 1. 标题行
     card = card.child(
@@ -76,7 +89,7 @@ pub fn detail_core(
     // 3. 元信息条
     card = card.child(meta_strip(metric, theme));
 
-    card.into_any_element()
+    self::card(theme).child(card).into_any_element()
 }
 
 /// 指标明细区：考核方式 + 免考条件 + 引用来源（下方换行整行展示）。
@@ -87,7 +100,7 @@ pub fn detail_extras(
     store: &Store,
     theme: &Theme,
 ) -> AnyElement {
-    let mut card = v_flex().w_full().min_w_0().gap_5();
+    let mut card = v_flex().w_full().min_w_0().gap_4();
 
     // 4. 考核方式
     if let Some(html) = metric
@@ -104,7 +117,7 @@ pub fn detail_extras(
             for line in &lines {
                 block = block.child(method_line(line, theme));
             }
-            card = card.child(block);
+            card = card.child(self::card(theme).child(block));
         }
     }
 
@@ -141,18 +154,18 @@ pub fn detail_extras(
                         ),
                 );
             }
-            card = card.child(block);
+            card = card.child(self::card(theme).child(block));
         }
     }
 
     // 6. 引用来源（文档名 + 页码 + 官方链接）
-    card = card.child(sources_block(
+    card = card.child(self::card(theme).child(sources_block(
         metric,
         region_id,
         region_sort_order,
         store,
         theme,
-    ));
+    )));
 
     card.into_any_element()
 }
@@ -189,8 +202,10 @@ fn threshold_panel(html: Option<&str>, theme: &Theme) -> AnyElement {
     let mut panel = v_flex()
         .gap_2()
         .p_4()
-        .rounded_md()
-        .bg(theme.muted)
+        .rounded(scale(theme, 12.))
+        .bg(theme.primary.opacity(0.06))
+        .border_1()
+        .border_color(theme.primary.opacity(0.18))
         .border_l_4()
         .border_color(theme.primary);
 
@@ -330,6 +345,11 @@ fn meta_strip(metric: &Metric, theme: &Theme) -> AnyElement {
             .flex_1()
             .min_w(scale(theme, 160.))
             .gap_1()
+            .p(scale(theme, 12.))
+            .rounded(scale(theme, 12.))
+            .bg(theme.muted.opacity(0.55))
+            .border_1()
+            .border_color(theme.border)
             .child(
                 div()
                     .text_size(scale(theme, LABEL))
@@ -341,14 +361,11 @@ fn meta_strip(metric: &Metric, theme: &Theme) -> AnyElement {
     };
 
     div()
-        .pt_3()
-        .border_t_1()
-        .border_color(theme.border)
         .child(
             h_flex()
                 .items_start()
                 .flex_wrap()
-                .gap_6()
+                .gap_3()
                 .child(column("考核范围", range, theme))
                 .child(column("采集分辨率", resolution, theme))
                 .child(column("上报要求", report, theme)),
@@ -440,12 +457,10 @@ fn sources_block(
     let sources = store.metric_sources(metric.id).unwrap_or_default();
     let links = store.source_links(region_sort_order).unwrap_or_default();
 
-    let mut block = v_flex()
-        .gap_2()
-        .pt_3()
-        .border_t_1()
-        .border_color(theme.border)
-        .child(icon_section_label(IconName::BookOpen, "引用来源", theme));
+    let mut block =
+        v_flex()
+            .gap_2()
+            .child(icon_section_label(IconName::BookOpen, "引用来源", theme));
 
     if sources.is_empty() {
         block = block.child(muted_value("无关联原文页", theme));

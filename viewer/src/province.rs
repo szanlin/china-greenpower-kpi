@@ -693,10 +693,11 @@ pub fn infographic_card(
         .w_full()
         .gap_3()
         .p(metrics.px(16.))
-        .rounded_md()
-        .bg(theme.background)
+        .rounded(metrics.px(12.))
+        .bg(theme.popover)
         .border_1()
-        .border_color(theme.border);
+        .border_color(theme.border)
+        .shadow_sm();
 
     // 标题行：能源徽标 + 区域名 + 覆盖省份计数（窄栏允许换行）。
     card = card.child(

@@ -10,7 +10,6 @@ use gpui_kit::component::{
     kbd::Kbd,
     resizable_panel,
     scroll::ScrollableElement as _,
-    sidebar::{Sidebar, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuItem},
     status_bar::StatusBar,
     tab::{Tab, TabBar},
     tag::Tag,
@@ -18,7 +17,7 @@ use gpui_kit::component::{
     Sizable as _, TitleBar, VirtualListScrollHandle,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{div, hsla, px, size, AnyElement, Entity, FontWeight, Pixels, SharedString, Window};
+use gpui_kit::{div, px, size, AnyElement, Entity, FontWeight, Hsla, Pixels, SharedString, Window};
 
 use crate::detail;
 use crate::layout::LayoutMetrics;
@@ -243,12 +242,12 @@ impl Viewer {
     /// 应用并持久化当前设置；主题全局更新后刷新所有窗口。
     fn apply_settings(&mut self, cx: &mut Context<Self>) {
         self.settings = self.settings.clone().normalize();
-        let family = self.settings.font_family.clone();
-        let size_px = px(self.settings.font_size);
-        Theme::update(cx, |theme| {
-            theme.font_family = family.into();
-            theme.font_size = size_px;
-        });
+        crate::theme::apply(
+            cx,
+            self.settings.dark_theme,
+            &self.settings.font_family,
+            self.settings.font_size,
+        );
         self.settings.save();
         self.theme = cx.theme().clone();
         // 字号变化后虚拟列表行高必须同步重建，否则命中区与绘制错位。
@@ -320,6 +319,108 @@ impl Viewer {
         }
     }
 
+    /// 卡片表面：圆角 + 细边框 + 轻阴影，画布与卡片靠色阶分层。
+    fn card(&self, metrics: &LayoutMetrics) -> gpui_kit::Div {
+        div()
+            .rounded(metrics.px(12.))
+            .bg(self.theme.popover)
+            .border_1()
+            .border_color(self.theme.border)
+            .shadow_sm()
+    }
+
+    /// 小徽章：语义色浅底 + 同色文字。
+    fn chip(&self, metrics: &LayoutMetrics, text: String, color: Hsla) -> AnyElement {
+        div()
+            .px(metrics.px(8.))
+            .py(metrics.px(2.))
+            .rounded_full()
+            .bg(color.opacity(0.12))
+            .text_size(metrics.px(11.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(color)
+            .child(text)
+            .into_any_element()
+    }
+
+    /// 概览统计卡：图标芯片 + 大数字 + 标签。
+    fn stat_card(
+        &self,
+        metrics: &LayoutMetrics,
+        icon: AnyElement,
+        value: String,
+        label: &str,
+    ) -> AnyElement {
+        self.card(metrics)
+            .flex_1()
+            .min_w(metrics.px(140.))
+            .p(metrics.px(16.))
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        h_flex()
+                            .size(metrics.px(36.))
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .rounded(metrics.px(10.))
+                            .bg(self.theme.primary.opacity(0.12))
+                            .child(icon),
+                    )
+                    .child(
+                        v_flex()
+                            .gap_0p5()
+                            .child(
+                                div()
+                                    .text_size(metrics.px(22.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(self.theme.foreground)
+                                    .child(value),
+                            )
+                            .child(
+                                div()
+                                    .text_size(metrics.px(11.))
+                                    .text_color(self.theme.muted_foreground)
+                                    .child(label.to_string()),
+                            ),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn region_counts(&self, region_id: &str) -> (usize, usize) {
+        let scenes = self
+            .scenes
+            .iter()
+            .find(|(r, _)| r == region_id)
+            .map(|(_, v)| v.len())
+            .unwrap_or(0);
+        let metrics = self
+            .metrics
+            .iter()
+            .filter(|(r, _, _)| r == region_id)
+            .map(|(_, _, ms)| ms.len())
+            .sum();
+        (scenes, metrics)
+    }
+
+    fn energy_counts(&self) -> (usize, usize, usize) {
+        let regions = self
+            .regions
+            .iter()
+            .filter(|r| r.energy == self.energy)
+            .count();
+        let (mut scenes, mut metrics) = (0, 0);
+        for r in self.regions.iter().filter(|r| r.energy == self.energy) {
+            let (sc, ms) = self.region_counts(&r.id);
+            scenes += sc;
+            metrics += ms;
+        }
+        (regions, scenes, metrics)
+    }
+
     /// 搜索命中列表（FTS）。空查询时不渲染。
     fn hits_view(&self, metrics: &LayoutMetrics, cx: &Context<Self>) -> AnyElement {
         if self.hits.is_empty() {
@@ -327,11 +428,21 @@ impl Viewer {
         }
         let mut col = v_flex()
             .gap_1()
-            .px(metrics.px(20.))
-            .py(metrics.px(12.))
-            .bg(self.theme.background)
-            .border_b_1()
-            .border_color(self.theme.border);
+            .p(metrics.px(12.))
+            .rounded(metrics.px(12.))
+            .bg(self.theme.popover)
+            .border_1()
+            .border_color(self.theme.border)
+            .shadow_sm()
+            .child(
+                div()
+                    .px(metrics.px(8.))
+                    .pb(metrics.px(4.))
+                    .text_size(metrics.px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(self.theme.muted_foreground)
+                    .child(format!("搜索结果 · {} 条", self.hits.len())),
+            );
         for h in self.hits.clone() {
             let id = h.metric_id;
             let region = h.region_id.clone();
@@ -376,7 +487,7 @@ impl Viewer {
                     .child(div().text_sm().child(h.title.clone())),
             );
         }
-        div().child(col).into_any_element()
+        col.into_any_element()
     }
 
     /// 标题栏齿轮展开的设置面板（绝对定位覆盖内容区右上）。
@@ -565,7 +676,45 @@ impl Viewer {
                     })),
             );
 
-        panel.child(font_section).child(size_row).into_any_element()
+        // 明暗主题：亮 / 暗分段切换，即时生效并持久化。
+        let dark = self.settings.dark_theme;
+        let theme_row = h_flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child("主题"),
+            )
+            .child(
+                Button::new("theme-light")
+                    .label("亮色")
+                    .small()
+                    .when(!dark, |b| b.primary())
+                    .when(dark, |b| b.outline())
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.settings.dark_theme = false;
+                        this.apply_settings(cx);
+                    })),
+            )
+            .child(
+                Button::new("theme-dark")
+                    .label("暗色")
+                    .small()
+                    .when(dark, |b| b.primary())
+                    .when(!dark, |b| b.outline())
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.settings.dark_theme = true;
+                        this.apply_settings(cx);
+                    })),
+            );
+
+        panel
+            .child(theme_row)
+            .child(font_section)
+            .child(size_row)
+            .into_any_element()
     }
 }
 
@@ -575,64 +724,118 @@ impl Render for Viewer {
         map_palette::sync_dark_hint(self.theme.is_dark());
         let metrics = self.layout_metrics(window);
 
-        // 侧栏：只列当前能源的 14 个地区；能源由内容区顶部 Tab 切换。
-        let items: Vec<SidebarMenuItem> = self
-            .regions
-            .iter()
-            .filter(|r| r.energy == self.energy)
-            .map(|r| {
-                let id = r.id.clone();
-                let active = self
-                    .sel
-                    .as_ref()
-                    .map(|s| s.region_id == r.id)
-                    .unwrap_or(false);
-                SidebarMenuItem::new(r.name.clone())
-                    .active(active)
+        // 侧栏：当前能源的区域卡片列表（名称 + 适用省份 + 场景/指标计数）。
+        let (energy_regions, energy_scenes, energy_metrics) = self.energy_counts();
+        let mut region_cards = v_flex().gap_2().p(metrics.px(12.));
+        for r in self.regions.iter().filter(|r| r.energy == self.energy) {
+            let id = r.id.clone();
+            let active = self
+                .sel
+                .as_ref()
+                .map(|s| s.region_id == r.id)
+                .unwrap_or(false);
+            let (sc, ms) = self.region_counts(&r.id);
+            let applicability = r
+                .applicability
+                .clone()
+                .filter(|a| !a.trim().is_empty())
+                .unwrap_or_else(|| "适用省份未配置".to_string());
+            region_cards = region_cards.child(
+                div()
+                    .id(SharedString::from(format!("region-{}", r.id)))
+                    .w_full()
+                    .p(metrics.px(12.))
+                    .rounded(metrics.px(12.))
+                    .bg(if active {
+                        self.theme.list_active
+                    } else {
+                        self.theme.popover
+                    })
+                    .border_1()
+                    .border_color(if active {
+                        self.theme.primary
+                    } else {
+                        self.theme.border
+                    })
+                    .shadow_sm()
+                    .cursor_pointer()
+                    .hover(|st| st.border_color(self.theme.primary.opacity(0.55)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.select_region(id.clone(), cx);
                     }))
-            })
-            .collect();
-
-        let group_count = items.len().to_string();
-        let group_count_size = Self::px_scaled(&self.theme, 11.);
-        let energy_for_icon = self.energy;
-        let sidebar = Sidebar::new("regions")
-            .w_full()
-            .header(
-                SidebarHeader::new().p(px(0.)).child(
-                    h_flex()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            Icon::new(IconName::Map)
-                                .small()
-                                .text_color(self.theme.primary),
-                        )
-                        .child(
-                            div()
-                                .text_sm()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child("地区"),
-                        ),
-                ),
+                    .child(
+                        v_flex()
+                            .gap_1p5()
+                            .child(
+                                h_flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .text_size(metrics.px(14.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(self.theme.foreground)
+                                            .child(r.name.clone()),
+                                    )
+                                    .child(self.chip(
+                                        &metrics,
+                                        format!("{ms} 指标"),
+                                        self.theme.primary,
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .text_size(metrics.px(11.))
+                                    .text_color(self.theme.muted_foreground)
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_ellipsis()
+                                    .child(applicability),
+                            )
+                            .child(
+                                div()
+                                    .text_size(metrics.px(11.))
+                                    .text_color(self.theme.muted_foreground)
+                                    .child(format!("{sc} 个场景 · {ms} 条指标")),
+                            ),
+                    ),
+            );
+        }
+        let sidebar = v_flex()
+            .size_full()
+            .bg(self.theme.sidebar)
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .px(metrics.px(16.))
+                    .pt(metrics.px(16.))
+                    .pb(metrics.px(4.))
+                    .child(
+                        Icon::new(IconName::Map)
+                            .small()
+                            .text_color(self.theme.primary),
+                    )
+                    .child(
+                        div()
+                            .text_size(metrics.px(14.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(self.theme.foreground)
+                            .child("地区"),
+                    )
+                    .child(self.chip(
+                        &metrics,
+                        format!("{} · {}", self.energy_label(), energy_regions),
+                        self.theme.primary,
+                    )),
             )
             .child(
-                SidebarGroup::new(self.energy_label())
-                    .suffix(move |_, _| {
-                        let icon = if energy_for_icon == "wind" {
-                            Icon::default().data(include_bytes!("../assets/wind.svg"))
-                        } else {
-                            Icon::new(IconName::Building2)
-                        };
-                        h_flex()
-                            .items_center()
-                            .gap_1()
-                            .child(icon.xsmall())
-                            .child(div().text_size(group_count_size).child(group_count.clone()))
-                    })
-                    .child(SidebarMenu::new().children(items)),
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scrollbar()
+                    .child(region_cards),
             );
 
         // 右侧内容列：顶部光伏/风电 Tab（右端搜索框）→ 命中列表 → 场景/指标/详情。
@@ -640,7 +843,9 @@ impl Render for Viewer {
             .flex_1()
             .min_w_0()
             .h_full()
-            .bg(self.theme.background);
+            .bg(self.theme.background)
+            .p(metrics.px(16.))
+            .gap_3();
         let search_empty = self.search.read(cx).value().is_empty();
         let search_box = div()
             .w(metrics.search_width())
@@ -673,17 +878,77 @@ impl Render for Viewer {
                 .selected(self.energy == "wind")
                 .on_click(cx.listener(|this, _, _, cx| this.select_energy("wind", cx))),
         ];
+        // 工具栏卡：能源分段切换 + 搜索。
         right = right.child(
-            div().bg(self.theme.background).child(
-                TabBar::new("energy")
-                    .underline()
-                    .small()
-                    .h(metrics.row_height())
-                    .px(metrics.px(20.))
-                    .py(metrics.px(5.))
-                    .children(energy_tabs)
-                    .suffix(search_box),
-            ),
+            self.card(&metrics)
+                .px(metrics.px(16.))
+                .py(metrics.px(8.))
+                .child(
+                    h_flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_3()
+                        .child(
+                            TabBar::new("energy")
+                                .segmented()
+                                .small()
+                                .children(energy_tabs),
+                        )
+                        .child(search_box),
+                ),
+        );
+        // 概览统计带：当前能源的真实计数。
+        let energy_icon = if self.energy == "wind" {
+            Icon::default()
+                .data(include_bytes!("../assets/wind.svg"))
+                .text_color(self.theme.primary)
+                .into_any_element()
+        } else {
+            Icon::new(IconName::Sun)
+                .text_color(self.theme.primary)
+                .into_any_element()
+        };
+        right = right.child(
+            h_flex()
+                .w_full()
+                .gap_3()
+                .flex_wrap()
+                .child(self.stat_card(
+                    &metrics,
+                    energy_icon,
+                    self.energy_label().to_string(),
+                    "当前能源",
+                ))
+                .child(
+                    self.stat_card(
+                        &metrics,
+                        Icon::new(IconName::Map)
+                            .text_color(self.theme.primary)
+                            .into_any_element(),
+                        energy_regions.to_string(),
+                        "区域",
+                    ),
+                )
+                .child(
+                    self.stat_card(
+                        &metrics,
+                        Icon::new(IconName::BookOpen)
+                            .text_color(self.theme.primary)
+                            .into_any_element(),
+                        energy_scenes.to_string(),
+                        "场景",
+                    ),
+                )
+                .child(
+                    self.stat_card(
+                        &metrics,
+                        Icon::new(IconName::FileText)
+                            .text_color(self.theme.primary)
+                            .into_any_element(),
+                        energy_metrics.to_string(),
+                        "考核指标",
+                    ),
+                ),
         );
         right = right.child(self.hits_view(&metrics, cx));
 
@@ -719,17 +984,14 @@ impl Render for Viewer {
                 .map(|s| s.label.clone())
                 .unwrap_or_default();
             right = right.child(
-                div()
-                    .h(metrics.row_height())
-                    .px(metrics.px(20.))
-                    .border_b_1()
-                    .border_color(self.theme.border)
-                    .bg(self.theme.background)
+                self.card(&metrics)
+                    .px(metrics.px(16.))
+                    .py(metrics.px(10.))
                     .child(
                         h_flex()
-                            .h(metrics.row_inner_height())
                             .items_center()
                             .gap_3()
+                            .flex_wrap()
                             .child(
                                 h_flex()
                                     .items_center()
@@ -741,11 +1003,16 @@ impl Render for Viewer {
                                     )
                                     .child(
                                         div()
-                                            .text_sm()
+                                            .text_size(metrics.px(15.))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(self.theme.foreground)
                                             .child(region_name.clone()),
-                                    ),
+                                    )
+                                    .child(self.chip(
+                                        &metrics,
+                                        self.energy_label().to_string(),
+                                        self.theme.primary,
+                                    )),
                             )
                             .child(
                                 TabBar::new("scenes")
@@ -765,30 +1032,88 @@ impl Render for Viewer {
                 .unwrap_or_default();
 
             if !metric_items.is_empty() {
-                let metric_tabs: Vec<Tab> = metric_items
-                    .iter()
-                    .enumerate()
-                    .map(|(ix, m)| {
-                        Tab::new()
-                            .label(m.title.clone())
-                            .selected(sel.metric_ix == Some(ix))
+                let mut cards = h_flex().w_full().gap_3().flex_wrap();
+                for (ix, m) in metric_items.iter().enumerate() {
+                    let active = sel.metric_ix == Some(ix);
+                    let hot: Vec<String> =
+                        crate::html::parse_value(m.value_html.as_deref().unwrap_or(""))
+                            .iter()
+                            .flatten()
+                            .filter(|r| r.hot)
+                            .map(|r| r.text.trim().to_string())
+                            .filter(|t| !t.is_empty())
+                            .collect();
+                    let summary = crate::html::plain_lines(m.method_html.as_deref().unwrap_or(""))
+                        .into_iter()
+                        .next()
+                        .unwrap_or_default();
+                    cards = cards.child(
+                        div()
+                            .id(SharedString::from(format!("metric-card-{}", m.id)))
+                            .flex_1()
+                            .min_w(metrics.px(220.))
+                            .p(metrics.px(14.))
+                            .rounded(metrics.px(12.))
+                            .bg(self.theme.popover)
+                            .border_1()
+                            .border_color(if active {
+                                self.theme.primary
+                            } else {
+                                self.theme.border
+                            })
+                            .shadow_sm()
+                            .cursor_pointer()
+                            .hover(|st| st.border_color(self.theme.primary.opacity(0.55)))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.select_metric(ix, cx);
                             }))
-                    })
-                    .collect();
-                right =
-                    right.child(
-                        div()
-                            .h(metrics.row_height())
-                            .px(metrics.px(20.))
-                            .border_b_1()
-                            .border_color(self.theme.border)
-                            .bg(self.theme.background)
-                            .child(h_flex().h(metrics.row_inner_height()).items_center().child(
-                                TabBar::new("metrics").pill().small().children(metric_tabs),
-                            )),
+                            .child(
+                                v_flex()
+                                    .gap_2()
+                                    .child(
+                                        h_flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap_2()
+                                            .child(self.chip(
+                                                &metrics,
+                                                format!("指标 {}", m.idx + 1),
+                                                self.theme.primary,
+                                            ))
+                                            .child(if hot.is_empty() {
+                                                self.chip(
+                                                    &metrics,
+                                                    "阈值未明确".to_string(),
+                                                    self.theme.muted_foreground,
+                                                )
+                                            } else {
+                                                self.chip(&metrics, hot.join(" · "), self.theme.red)
+                                            }),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(metrics.px(15.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(self.theme.foreground)
+                                            .child(m.title.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(metrics.px(12.))
+                                            .text_color(self.theme.muted_foreground)
+                                            .overflow_hidden()
+                                            .whitespace_nowrap()
+                                            .text_ellipsis()
+                                            .child(if summary.is_empty() {
+                                                "暂无考核方式说明".to_string()
+                                            } else {
+                                                summary
+                                            }),
+                                    ),
+                            ),
                     );
+                }
+                right = right.child(cards);
             }
 
             // 顶部两栏：左上省份地图 / 右上指标核心；下方换行展示考核方式、免考条件、引用来源。
@@ -801,7 +1126,7 @@ impl Render for Viewer {
                     &self.store,
                     &self.theme,
                 );
-                let mut top = h_flex().w_full().items_start().gap(metrics.px(24.));
+                let mut top = h_flex().w_full().items_start().gap(metrics.px(16.));
                 if let Some(region) = region {
                     if let Some(map) = self.map.as_ref() {
                         top = top.child(div().w(metrics.map_card_width()).flex_none().child(
@@ -820,15 +1145,13 @@ impl Render for Viewer {
                 let content = v_flex()
                     .w_full()
                     .max_w(metrics.content_max_width())
-                    .gap(metrics.px(24.))
+                    .gap(metrics.px(16.))
                     .child(top)
                     .child(extras);
                 right = right.child(
                     v_flex()
                         .flex_1()
                         .min_h_0()
-                        .bg(self.theme.background)
-                        .p(metrics.px(20.))
                         .overflow_y_scrollbar()
                         .child(h_flex().w_full().justify_center().child(content)),
                 );
@@ -878,16 +1201,41 @@ impl Render for Viewer {
                                 Icon::default()
                                     .data(include_bytes!("../assets/electricity.svg"))
                                     .small()
-                                    .text_color(hsla(0., 0., 1., 1.)),
+                                    .text_color(self.theme.primary_foreground),
                             ),
                     )
                     .child(
-                        div()
-                            .text_sm()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(self.theme.foreground)
-                            .child("WSPViewer"),
+                        v_flex()
+                            .gap_0()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(self.theme.foreground)
+                                    .child("WSPViewer"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(metrics.px(10.))
+                                    .text_color(self.theme.muted_foreground)
+                                    .child("双细则考核指标"),
+                            ),
                     ),
+            )
+            .child(
+                Button::new("toggle-theme")
+                    .label(if self.settings.dark_theme {
+                        "亮色"
+                    } else {
+                        "暗色"
+                    })
+                    .ghost()
+                    .small()
+                    .tooltip("切换明暗主题")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.settings.dark_theme = !this.settings.dark_theme;
+                        this.apply_settings(cx);
+                    })),
             )
             .child(
                 Button::new("open-settings")
@@ -954,21 +1302,7 @@ impl Render for Viewer {
         if !self.hits.is_empty() {
             left.push_str(&format!(" · 搜索命中 {}", self.hits.len()));
         }
-        let energy_region_count = self
-            .regions
-            .iter()
-            .filter(|r| r.energy == self.energy)
-            .count();
-        let energy_metric_count: usize = self
-            .metrics
-            .iter()
-            .filter(|(rid, _, _)| {
-                self.regions
-                    .iter()
-                    .any(|r| &r.id == rid && r.energy == self.energy)
-            })
-            .map(|(_, _, ms)| ms.len())
-            .sum();
+        let (energy_region_count, _, energy_metric_count) = self.energy_counts();
         let right_text = format!(
             "区域 {} · 指标 {}",
             energy_region_count, energy_metric_count

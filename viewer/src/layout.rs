@@ -13,8 +13,6 @@ pub const SIDEBAR_WIDTH: f32 = 240.0;
 /// 侧栏拖拽范围（基准 px）。
 pub const SIDEBAR_MIN: f32 = 200.0;
 pub const SIDEBAR_MAX: f32 = 340.0;
-/// 行高（基准 px）：能源 / 场景 / 指标三行与虚拟列表。
-pub const ROW_HEIGHT: f32 = 40.0;
 /// 搜索框（基准 px）。
 pub const SEARCH_WIDTH: f32 = 300.0;
 pub const SEARCH_HEIGHT: f32 = 30.0;
@@ -96,14 +94,6 @@ impl LayoutMetrics {
         self.px(SIDEBAR_MAX)
     }
 
-    pub fn row_height(&self) -> Pixels {
-        self.px(ROW_HEIGHT)
-    }
-
-    pub fn row_inner_height(&self) -> Pixels {
-        px((ROW_HEIGHT * self.scale - 1.0).max(1.0))
-    }
-
     pub fn search_height(&self) -> Pixels {
         self.px(SEARCH_HEIGHT)
     }
@@ -177,7 +167,6 @@ mod tests {
         let m = metrics(1440.0, 900.0, 16.0);
         assert_eq!(m.scale(), 1.0);
         assert_eq!(m.sidebar_width(), px(240.0));
-        assert_eq!(m.row_height(), px(40.0));
         assert_eq!(m.search_width(), px(300.0));
         assert_eq!(m.content_max_width(), px(1160.0));
         assert_eq!(m.map_card_width(), px(360.0));
@@ -191,8 +180,6 @@ mod tests {
         assert_eq!(large.scale(), 1.25);
         assert_eq!(small.sidebar_width(), px(180.0));
         assert_eq!(large.sidebar_width(), px(300.0));
-        assert_eq!(small.row_height(), px(30.0));
-        assert_eq!(large.row_height(), px(50.0));
         assert_eq!(small.map_card_width(), px(270.0));
         assert_eq!(large.map_card_width(), px(450.0));
         assert_eq!(small.search_height(), px(22.5));

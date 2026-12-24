@@ -1,4 +1,4 @@
-//! 应用设置持久化（字体 / 字号）。
+//! 应用设置持久化（字体 / 字号 / 明暗主题）。
 //!
 //! 设置保存为独立 JSON 文件（不写只读 `rules.db`）：
 //! - Windows：`%APPDATA%/WSPViewer/settings.json`，回退 `%USERPROFILE%/.config/WSPViewer/settings.json`；
@@ -38,6 +38,9 @@ pub struct AppSettings {
     /// 基础字号（逻辑 px），同时驱动 rem 文字尺度与显式 px 文字缩放。
     #[serde(default = "default_font_size")]
     pub font_size: f32,
+    /// 是否使用暗色主题；旧配置文件缺失该字段时默认亮色。
+    #[serde(default)]
+    pub dark_theme: bool,
 }
 
 impl Default for AppSettings {
@@ -45,6 +48,7 @@ impl Default for AppSettings {
         Self {
             font_family: default_font_family(),
             font_size: DEFAULT_FONT_SIZE,
+            dark_theme: false,
         }
     }
 }
@@ -96,8 +100,8 @@ impl AppSettings {
                 fs::create_dir_all(parent)?;
             }
         }
-        let json = serde_json::to_vec_pretty(&self.clone().normalize())
-            .map_err(|err| io::Error::new(io::ErrorKind::Other, err))?;
+        let json =
+            serde_json::to_vec_pretty(&self.clone().normalize()).map_err(io::Error::other)?;
         fs::write(path, json)
     }
 
@@ -173,6 +177,7 @@ mod tests {
         let settings = AppSettings {
             font_family: "DejaVu Sans".into(),
             font_size: 18.0,
+            dark_theme: true,
         };
         settings.save_to(&path).expect("save");
         assert!(path.exists());
@@ -194,6 +199,7 @@ mod tests {
         let high = AppSettings {
             font_family: "Arial".into(),
             font_size: 99.0,
+            dark_theme: false,
         }
         .normalize();
         assert_eq!(high.font_size, MAX_FONT_SIZE);
@@ -201,6 +207,7 @@ mod tests {
         let low = AppSettings {
             font_family: "Arial".into(),
             font_size: 0.0,
+            dark_theme: false,
         }
         .normalize();
         assert_eq!(low.font_size, MIN_FONT_SIZE);
@@ -212,6 +219,7 @@ mod tests {
             let s = AppSettings {
                 font_family: SYSTEM_FONT.into(),
                 font_size: bad,
+                dark_theme: false,
             }
             .normalize();
             assert_eq!(s.font_size, DEFAULT_FONT_SIZE);
@@ -223,6 +231,7 @@ mod tests {
         let s = AppSettings {
             font_family: "   ".into(),
             font_size: 16.0,
+            dark_theme: false,
         }
         .normalize();
         assert_eq!(s.font_family, SYSTEM_FONT);
@@ -239,6 +248,17 @@ mod tests {
         let s = AppSettings::load_from(&path);
         assert_eq!(s.font_family, SYSTEM_FONT);
         assert_eq!(s.font_size, 18.0);
+        let _ = fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn legacy_json_without_dark_theme_defaults_to_light() {
+        let path = temp_path("legacy-theme");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, b"{\"font_family\":\"X\",\"font_size\":16}").unwrap();
+        assert!(!AppSettings::load_from(&path).dark_theme);
+        fs::write(&path, b"{\"dark_theme\":true}").unwrap();
+        assert!(AppSettings::load_from(&path).dark_theme);
         let _ = fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 
