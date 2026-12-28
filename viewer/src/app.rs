@@ -67,6 +67,8 @@ pub struct Viewer {
     font_scroll: VirtualListScrollHandle,
     /// 启动时配置的字体在本机缺失时的名称，用于面板内提示。
     missing_font: Option<String>,
+    /// 资源评估页模型（在线选址画像）。
+    pub profiler: crate::profiler_view::ProfilerModel,
 }
 
 impl Viewer {
@@ -198,6 +200,7 @@ impl Viewer {
             font_query,
             _font_sub: font_sub,
             font_rows: Rc::new(Vec::new()),
+            profiler: crate::profiler_view::ProfilerModel::default(),
             font_scroll: VirtualListScrollHandle::new(),
             missing_font,
         };
@@ -208,6 +211,89 @@ impl Viewer {
     /// 当前窗口与主题对应的布局尺度。
     fn layout_metrics(&self, window: &Window) -> LayoutMetrics {
         LayoutMetrics::new(window, &self.theme)
+    }
+
+    /// 自定义标题栏：品牌标 + 应用名，右端齿轮打开设置面板。
+    fn title_bar(&self, metrics: &LayoutMetrics, cx: &Context<Self>) -> TitleBar {
+        TitleBar::new()
+            .pl(metrics.px(16.))
+            .pr(metrics.px(8.))
+            .h(metrics.title_bar_height())
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        h_flex()
+                            .size(metrics.control_height())
+                            .items_center()
+                            .justify_center()
+                            .rounded(metrics.radius())
+                            .bg(self.theme.primary)
+                            .child(
+                                Icon::default()
+                                    .data(include_bytes!("../assets/electricity.svg"))
+                                    .text_color(self.theme.primary_foreground),
+                            ),
+                    )
+                    .child(
+                        v_flex()
+                            .gap_0()
+                            .child(
+                                div()
+                                    .text_size(metrics.type_heading())
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(self.theme.foreground)
+                                    .child("WSPViewer"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(metrics.type_label())
+                                    .text_color(self.theme.muted_foreground)
+                                    .child("双细则考核指标"),
+                            ),
+                    ),
+            )
+            .child(
+                Button::new("open-settings")
+                    .icon(Icon::new(IconName::Settings))
+                    .ghost()
+                    .large()
+                    .tooltip("设置")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.settings_open = !this.settings_open;
+                        cx.notify();
+                    })),
+            )
+    }
+
+    /// 评估页状态栏：不涉及区域/指标上下文。
+    fn profile_status_bar(&self, metrics: &LayoutMetrics) -> StatusBar {
+        StatusBar::new()
+            .flex_shrink_0()
+            .h(metrics.status_bar_height())
+            .px(metrics.px(16.))
+            .text_size(metrics.type_label())
+            .left(
+                h_flex()
+                    .items_center()
+                    .gap_1()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .child(
+                        Icon::new(IconName::Info)
+                            .small()
+                            .text_color(self.theme.muted_foreground),
+                    )
+                    .child("资源评估 · 在线数据（Open-Meteo 再分析）"),
+            )
+            .right(
+                div()
+                    .flex_shrink_0()
+                    .whitespace_nowrap()
+                    .child("装机口径：风电 50MW · 光伏 20MW"),
+            )
     }
 
     /// 按查询过滤字体列表并重建虚拟列表行高；首项恒为系统默认字体。
@@ -343,7 +429,9 @@ impl Viewer {
             let pick = on_pick.clone();
             bar = bar.child(
                 div()
-                    .id(id)
+                    .id(id.clone())
+                    .role(gpui_kit::Role::Button)
+                    .aria_label(label.clone())
                     .h(metrics.px(36.))
                     .px(metrics.px(16.))
                     .flex()
@@ -873,10 +961,21 @@ impl Render for Viewer {
                     "风电".to_string(),
                     self.energy == "wind",
                 ),
+                (
+                    SharedString::from("energy-profile"),
+                    "profile".to_string(),
+                    "评估".to_string(),
+                    self.energy == "profile",
+                ),
             ],
             cx,
             |this, value, cx| {
-                this.select_energy(if value == "wind" { "wind" } else { "pv" }, cx);
+                if value == "profile" {
+                    this.energy = "profile";
+                    cx.notify();
+                } else {
+                    this.select_energy(if value == "wind" { "wind" } else { "pv" }, cx);
+                }
             },
         );
         // 工具栏卡：能源分段切换 + 搜索。
@@ -893,6 +992,36 @@ impl Render for Viewer {
                         .child(search_box),
                 ),
         );
+        // 评估页：全宽接管内容区，不走考核浏览的侧栏 + 工具栏布局。
+        if self.energy == "profile" {
+            let profile_body = v_flex()
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scrollbar()
+                .child(crate::profiler_view::profiler_view(
+                    &self.profiler,
+                    self.map.as_ref(),
+                    &self.theme,
+                    &metrics,
+                    cx,
+                ));
+            let right = div().flex_1().min_w_0().h_full().child(profile_body);
+            let title_bar = self.title_bar(&metrics, cx);
+            let status_bar = self.profile_status_bar(&metrics);
+            let mut root = v_flex()
+                .size_full()
+                .relative()
+                .bg(self.theme.background)
+                .text_color(self.theme.foreground)
+                .child(title_bar)
+                .child(div().flex_1().min_h_0().child(right))
+                .child(status_bar);
+            if self.settings_open {
+                root = root.child(self.settings_panel(&metrics, cx));
+            }
+            return root;
+        }
+
         body = body.child(self.hits_view(&metrics, cx));
 
         if let Some(sel) = self.sel.clone() {
@@ -1138,57 +1267,7 @@ impl Render for Viewer {
             );
 
         // 自定义标题栏：品牌标 + 应用名，右端齿轮打开设置面板。
-        let title_bar = TitleBar::new()
-            .pl(metrics.px(16.))
-            .pr(metrics.px(8.))
-            .h(metrics.title_bar_height())
-            .child(
-                h_flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        h_flex()
-                            .size(metrics.control_height())
-                            .items_center()
-                            .justify_center()
-                            .rounded(metrics.radius())
-                            .bg(self.theme.primary)
-                            .child(
-                                Icon::default()
-                                    .data(include_bytes!("../assets/electricity.svg"))
-                                    .text_color(self.theme.primary_foreground),
-                            ),
-                    )
-                    .child(
-                        v_flex()
-                            .gap_0()
-                            .child(
-                                div()
-                                    .text_size(metrics.type_heading())
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(self.theme.foreground)
-                                    .child("WSPViewer"),
-                            )
-                            .child(
-                                div()
-                                    .text_size(metrics.type_label())
-                                    .text_color(self.theme.muted_foreground)
-                                    .child("双细则考核指标"),
-                            ),
-                    ),
-            )
-            .child(
-                Button::new("open-settings")
-                    .icon(Icon::new(IconName::Settings))
-                    .ghost()
-                    .large()
-                    .tooltip("设置")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.settings_open = !this.settings_open;
-                        cx.notify();
-                    })),
-            );
-
+        let title_bar = self.title_bar(&metrics, cx);
         // 可拖拽双栏：侧栏（固定比例）+ 内容。
         let resizable = h_resizable("main-split")
             .child(

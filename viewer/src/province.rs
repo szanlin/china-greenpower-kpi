@@ -23,9 +23,9 @@ const QUANT: f32 = 0.0125;
 const ORIGIN_X_Q: f32 = 5000.0;
 
 /// 主图经纬度窗口：覆盖大陆、海南、台湾及近海。
-const MAIN_BOUNDS: (f32, f32, f32, f32) = (73.0, 17.5, 136.0, 54.0);
+pub(crate) const MAIN_BOUNDS: (f32, f32, f32, f32) = (73.0, 17.5, 136.0, 54.0);
 /// 南海 inset 经纬度窗口。
-const SOUTH_BOUNDS: (f32, f32, f32, f32) = (106.0, 2.5, 123.5, 24.0);
+pub(crate) const SOUTH_BOUNDS: (f32, f32, f32, f32) = (106.0, 2.5, 123.5, 24.0);
 
 /// 地图数据可视化调色板。
 ///
@@ -329,15 +329,15 @@ pub fn embedded() -> Option<MapData> {
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy)]
-struct Projection {
+pub(crate) struct Projection {
     /// 地理窗口内每度对应的像素数（等经纬投影，按宽度/高度取小者）。
-    scale: f32,
-    origin_x: f32,
-    origin_y: f32,
+    pub(crate) scale: f32,
+    pub(crate) origin_x: f32,
+    pub(crate) origin_y: f32,
 }
 
 impl Projection {
-    fn new(bounds: (f32, f32, f32, f32), viewport: Bounds<Pixels>) -> Self {
+    pub(crate) fn new(bounds: (f32, f32, f32, f32), viewport: Bounds<Pixels>) -> Self {
         let (min_x, min_y, max_x, max_y) = bounds;
         let span_x = (max_x - min_x).max(0.001);
         let span_y = (max_y - min_y).max(0.001);
@@ -363,6 +363,95 @@ impl Projection {
         let y = self.origin_y - lat * self.scale;
         (x, y)
     }
+
+    /// 经纬度 → 屏幕像素（选点标记用）。
+    pub(crate) fn project_lonlat(&self, lon: f64, lat: f64) -> (f32, f32) {
+        (
+            self.origin_x + lon as f32 * self.scale,
+            self.origin_y - lat as f32 * self.scale,
+        )
+    }
+
+    /// 屏幕像素 → 经纬度（等经纬逆变换）。
+    fn unproject(&self, x: f32, y: f32) -> (f64, f64) {
+        let lon = (x - self.origin_x) / self.scale;
+        let lat = (self.origin_y - y) / self.scale;
+        (lon as f64, lat as f64)
+    }
+}
+
+/// 屏幕点击 → 经纬度。主图窗口与南海 inset 各自逆投影；
+/// 返回 `None` 表示落在国界外包框之外。
+pub fn pick_lonlat(
+    canvas_bounds: Bounds<Pixels>,
+    pos: (f32, f32),
+    metrics: &LayoutMetrics,
+) -> Option<(f64, f64)> {
+    if canvas_bounds.size.width.as_f32() <= 1.0 || canvas_bounds.size.height.as_f32() <= 1.0 {
+        return None;
+    }
+    // listener 传来的 pos 相对 canvas；map_regions/Projection 均以窗口绝对坐标工作，
+    // 与 paint 保持一致，这里统一换算成绝对坐标再做命中与逆投影。
+    let (x, y) = (
+        pos.0 + canvas_bounds.origin.x.as_f32(),
+        pos.1 + canvas_bounds.origin.y.as_f32(),
+    );
+    let w = canvas_bounds.size.width.as_f32();
+    let h = canvas_bounds.size.height.as_f32();
+    let (rx, ry) = (pos.0, pos.1);
+    if !(0.0..w).contains(&rx) || !(0.0..h).contains(&ry) {
+        return None;
+    }
+    let regions = map_regions(canvas_bounds, metrics);
+    let inset = regions.inset;
+    let in_inset = x >= inset.origin.x.as_f32()
+        && x < inset.origin.x.as_f32() + inset.size.width.as_f32()
+        && y >= inset.origin.y.as_f32()
+        && y < inset.origin.y.as_f32() + inset.size.height.as_f32();
+    let (lon, lat) = if in_inset {
+        Projection::new(SOUTH_BOUNDS, inset).unproject(x, y)
+    } else {
+        Projection::new(MAIN_BOUNDS, regions.main).unproject(x, y)
+    };
+    if !(-180.0..=180.0).contains(&lon) || !(-90.0..=90.0).contains(&lat) {
+        return None;
+    }
+    Some((lon, lat))
+}
+
+/// 点是否在量化多边形集合内（EvenOdd 射线法，坐标同一量化域内比较）。
+pub fn point_in_polygons(lon: f64, lat: f64, polygons: &[Polygon]) -> bool {
+    // 与存储一致：x 存 round(lon/QUANT) - ORIGIN_X_Q，y 存 round(lat/QUANT)。
+    let qx = (lon / QUANT as f64).round() - ORIGIN_X_Q as f64;
+    let qy = (lat / QUANT as f64).round();
+    let mut inside = false;
+    for polygon in polygons {
+        for ring in &polygon.rings {
+            let pts = &ring.points;
+            let n = pts.len();
+            if n < 3 {
+                continue;
+            }
+            let mut j = n - 1;
+            for i in 0..n {
+                let (xi, yi) = (pts[i].0 as f64, pts[i].1 as f64);
+                let (xj, yj) = (pts[j].0 as f64, pts[j].1 as f64);
+                if (yi > qy) != (yj > qy) && qx < (xj - xi) * (qy - yi) / (yj - yi) + xi {
+                    inside = !inside;
+                }
+                j = i;
+            }
+        }
+    }
+    inside
+}
+
+/// 点所在省份名（主图 + 南海 inset 一起搜）。
+pub fn province_at(map: &MapData, lon: f64, lat: f64) -> Option<String> {
+    map.provinces
+        .iter()
+        .find(|p| point_in_polygons(lon, lat, &p.main) || point_in_polygons(lon, lat, &p.south))
+        .map(|p| p.name.clone())
 }
 
 // ---------------------------------------------------------------------------
@@ -422,12 +511,12 @@ fn build_borders(projection: Projection, borders: &[BorderLine]) -> Vec<Path> {
 /// `ContentMask` 只能做矩形裁剪，无法从主图矩形中挖洞；因此不把 inset 叠在主图上，
 /// 而是为它保留独立右侧列，保证台湾岛及华东大陆不被遮挡。
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct MapRegions {
-    main: Bounds<Pixels>,
-    inset: Bounds<Pixels>,
+pub(crate) struct MapRegions {
+    pub main: Bounds<Pixels>,
+    pub inset: Bounds<Pixels>,
 }
 
-fn map_regions(bounds: Bounds<Pixels>, metrics: &LayoutMetrics) -> MapRegions {
+pub(crate) fn map_regions(bounds: Bounds<Pixels>, metrics: &LayoutMetrics) -> MapRegions {
     let scale = metrics.scale();
     let margin = 8.0_f32 * scale;
     let width = bounds.size.width.as_f32();
@@ -467,7 +556,7 @@ fn rects_intersect(a: Bounds<Pixels>, b: Bounds<Pixels>) -> bool {
     ax0 < bx1 && ax1 > bx0 && ay0 < by1 && ay1 > by0
 }
 
-fn paint_map(
+pub(crate) fn paint_map(
     bounds: Bounds<Pixels>,
     data: &MapData,
     selected: &[&'static str],
@@ -1005,5 +1094,48 @@ mod tests {
         assert!(dark_fill.l < light_fill.l);
         assert!(map_palette::selected("solar").l > map_palette::unselected_fill().l);
         map_palette::sync_dark_hint(false);
+    }
+
+    #[test]
+    fn point_in_polygons_hits_capital_misses_ocean() {
+        let map = embedded().expect("embedded map");
+        // 北京城区约 (116.41E, 39.90N)；黄海中部约 (123.0E, 35.0N) 无省覆盖。
+        assert!(map
+            .provinces
+            .iter()
+            .any(|p| point_in_polygons(116.41, 39.90, &p.main)));
+        assert!(!map
+            .provinces
+            .iter()
+            .any(|p| point_in_polygons(123.0, 35.0, &p.main)));
+    }
+
+    #[test]
+    fn province_at_resolves_capital() {
+        let map = embedded().expect("embedded map");
+        let name = province_at(&map, 116.41, 39.90).expect("Beijing should resolve");
+        assert_eq!(name, "北京市");
+        assert!(province_at(&map, 0.0, 0.0).is_none());
+    }
+
+    #[test]
+    fn pick_lonlat_roundtrips_through_projection() {
+        // 正向投影上海（121.47,31.23）到画布，再逆投影应回到同一点。
+        let m = LayoutMetrics::from_viewport(size(px(1440.0), px(900.0)), 16.0);
+        let canvas = Bounds {
+            origin: point(px(0.), px(0.)),
+            size: size(px(460.0), px(300.0)),
+        };
+        let regions = map_regions(canvas, &m);
+        let proj = Projection::new(MAIN_BOUNDS, regions.main);
+        let (sx, sy) = proj.project((
+            (121.47 / QUANT).round() as i16 - ORIGIN_X_Q as i16,
+            (31.23 / QUANT).round() as i16,
+        ));
+        let (lon, lat) = pick_lonlat(canvas, (sx, sy), &m).expect("inside canvas");
+        assert!((lon - 121.47).abs() < 0.05, "lon {lon}");
+        assert!((lat - 31.23).abs() < 0.05, "lat {lat}");
+        // 画布外点击应返回 None（-50px 超出视口）。
+        assert!(pick_lonlat(canvas, (canvas.size.width.as_f32() + 50.0, 100.0), &m).is_none());
     }
 }

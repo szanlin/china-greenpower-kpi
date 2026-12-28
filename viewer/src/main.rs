@@ -22,6 +22,8 @@ mod html;
 mod layout;
 mod model;
 mod province;
+mod profiler;
+pub mod profiler_view;
 mod settings;
 mod theme;
 
