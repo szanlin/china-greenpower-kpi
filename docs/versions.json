@@ -1,19 +1,19 @@
 {
-  "version": "0.3.0",
-  "release_page": "https://github.com/szanlin/china-greenpower-kpi/releases/tag/v0.3.0",
+  "version": "0.4.0",
+  "release_page": "https://github.com/szanlin/china-greenpower-kpi/releases/tag/v0.4.0",
   "assets": {
     "windows": {
-      "name": "WSPViewer_0.3.0_setup.exe",
-      "size": "7.1 MB",
-      "sha256": "a4893fe0eb69bc175077d2efb6bee750d43f1658dae1a7e4246d993b8998b826",
-      "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.3.0/WSPViewer_0.3.0_setup.exe"
+      "name": "WSPViewer_0.4.0_setup.exe",
+      "size": "7.6 MB",
+      "sha256": "0173bc1b77dfedbc78fe98905b94bbabf8c9da673220dd92ac6159cb69e9a895",
+      "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.4.0/WSPViewer_0.4.0_setup.exe"
     },
     "linux": {
-      "name": "wspviewer_0.3.0_amd64.deb",
-      "size": "10.2 MB",
-      "sha256": "904b5f3b8f1112f850889d94b101068a39eb2217c5774c1bead1bb08ad2a6278",
-      "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.3.0/wspviewer_0.3.0_amd64.deb"
+      "name": "wspviewer_0.4.0_amd64.deb",
+      "size": "10.7 MB",
+      "sha256": "2ad3354f1fece9a1629fe5ede0f4df8e158616b21f82f38ef5940921027ad798",
+      "url": "https://github.com/szanlin/china-greenpower-kpi/releases/download/v0.4.0/wspviewer_0.4.0_amd64.deb"
     }
   },
-  "notes": "选择对应系统的安装包下载并安装，打开应用即可离线查阅全部内容。"
+  "notes": "选择对应系统的安装包下载并安装，打开应用即可离线查阅全部内容；新增「评估」页（联网功能，可对省份任选点位做风光资源在线评估）。"
 }
