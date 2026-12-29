@@ -70,7 +70,6 @@ Section "WSPViewer" SecMain
   SetOutPath "$INSTDIR"
   File "/oname=${APP_EXE_NAME}" "${APP_EXE}"
   File "/oname=rules.db" "${DB_FILE}"
-  File "/oname=README.md" "..\README.md"
   File "/oname=LICENSE" "..\LICENSE"
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -99,7 +98,6 @@ SectionEnd
 Section "Uninstall"
   Delete "$INSTDIR\${APP_EXE_NAME}"
   Delete "$INSTDIR\rules.db"
-  Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

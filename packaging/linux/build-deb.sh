@@ -61,8 +61,6 @@ install -Dm644 "$REPO_ROOT/packaging/linux/wspviewer.desktop" \
   "$PKG_ROOT/usr/share/applications/wspviewer.desktop"
 install -Dm644 "$REPO_ROOT/LICENSE" \
   "$PKG_ROOT/usr/share/doc/wspviewer/copyright"
-install -Dm644 "$REPO_ROOT/README.md" \
-  "$PKG_ROOT/usr/share/doc/wspviewer/README.md"
 
 for size in 16 24 32 48 64 128 256; do
   icon="$REPO_ROOT/viewer/assets/icon-${size}.png"
