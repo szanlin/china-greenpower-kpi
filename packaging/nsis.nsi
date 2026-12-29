@@ -56,6 +56,13 @@ Function .onInit
     Abort
   ${EndIf}
   SetRegView 64
+  ; 升级安装：回读上一次的安装目录（写注册表发生在 SetRegView 64 之后，
+  ; 必须在同一视图下读取；InstallDirRegKey 指令在 .onInit 前求值，读到的是
+  ; 32 位重定向视图，故这里手动回读覆盖默认 $INSTDIR）。
+  ReadRegStr $INSTDIR HKLM "${UNINST_KEY}" "InstallLocation"
+  ${If} $INSTDIR == ""
+    StrCpy $INSTDIR "$PROGRAMFILES64\${APP_NAME}"
+  ${EndIf}
 FunctionEnd
 
 Section "WSPViewer" SecMain

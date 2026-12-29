@@ -295,13 +295,26 @@ impl Viewer {
                     .child("装机口径：风电 50MW · 光伏 20MW"),
             )
     }
-
     /// 按查询过滤字体列表并重建虚拟列表行高；首项恒为系统默认字体。
     fn rebuild_fonts(&mut self, query: &str) {
         self.rebuild_fonts_for_scale(
             query,
             crate::layout::scale_for_font_size(self.settings.font_size),
         );
+    }
+
+    /// 评估页在线数据徽章（琥珀色警示语义）。
+    fn profile_online_badge(&self, metrics: &LayoutMetrics) -> AnyElement {
+        div()
+            .px(metrics.px(8.))
+            .py(metrics.px(3.))
+            .rounded_full()
+            .bg(self.theme.warning.opacity(0.14))
+            .text_size(metrics.type_label())
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(self.theme.warning)
+            .child("在线数据 · 再分析 9–30 km")
+            .into_any_element()
     }
 
     fn rebuild_fonts_for_scale(&mut self, query: &str, scale: f32) {
@@ -917,15 +930,43 @@ impl Render for Viewer {
                         format!("{} · {}", self.energy_label(), energy_regions),
                         self.theme.primary,
                     )),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scrollbar()
-                    .child(region_cards),
             );
-
+        // 能源分段切换（考核页工具栏与评估页工具栏共用，保证评估页可切回）。
+        // AnyElement 非 Copy 且两页互斥渲染，这里用闭包按需构建。
+        let energy_switch = |this: &Self, metrics: &LayoutMetrics, cx: &mut Context<Self>| {
+            this.segmented_switch(
+                metrics,
+                vec![
+                    (
+                        SharedString::from("energy-pv"),
+                        "pv".to_string(),
+                        "光伏".to_string(),
+                        this.energy == "pv",
+                    ),
+                    (
+                        SharedString::from("energy-wind"),
+                        "wind".to_string(),
+                        "风电".to_string(),
+                        this.energy == "wind",
+                    ),
+                    (
+                        SharedString::from("energy-profile"),
+                        "profile".to_string(),
+                        "评估".to_string(),
+                        this.energy == "profile",
+                    ),
+                ],
+                cx,
+                |this, value, cx| {
+                    if value == "profile" {
+                        this.energy = "profile";
+                        cx.notify();
+                    } else {
+                        this.select_energy(if value == "wind" { "wind" } else { "pv" }, cx);
+                    }
+                },
+            )
+        };
         // 右侧内容列整栏滚动：工具栏、场景、指标与详情一起走，避免下半截滚动区过矮。
         let mut body = v_flex()
             .w_full()
@@ -946,38 +987,6 @@ impl Render for Viewer {
                     )
                     .when(search_empty, |this| this.suffix(Kbd::label("Ctrl K"))),
             );
-        let energy_switch = self.segmented_switch(
-            &metrics,
-            vec![
-                (
-                    SharedString::from("energy-pv"),
-                    "pv".to_string(),
-                    "光伏".to_string(),
-                    self.energy == "pv",
-                ),
-                (
-                    SharedString::from("energy-wind"),
-                    "wind".to_string(),
-                    "风电".to_string(),
-                    self.energy == "wind",
-                ),
-                (
-                    SharedString::from("energy-profile"),
-                    "profile".to_string(),
-                    "评估".to_string(),
-                    self.energy == "profile",
-                ),
-            ],
-            cx,
-            |this, value, cx| {
-                if value == "profile" {
-                    this.energy = "profile";
-                    cx.notify();
-                } else {
-                    this.select_energy(if value == "wind" { "wind" } else { "pv" }, cx);
-                }
-            },
-        );
         // 工具栏卡：能源分段切换 + 搜索。
         body = body.child(
             self.card(&metrics)
@@ -988,16 +997,43 @@ impl Render for Viewer {
                         .items_center()
                         .justify_between()
                         .gap_3()
-                        .child(energy_switch)
+                        .child(energy_switch(self, &metrics, cx))
                         .child(search_box),
                 ),
         );
-        // 评估页：全宽接管内容区，不走考核浏览的侧栏 + 工具栏布局。
+        // 评估页：全宽接管内容区，不走考核浏览的侧栏布局；
+        // 工具栏保留能源分段切换（同考核页风格），保证可以切回。
         if self.energy == "profile" {
             let profile_body = v_flex()
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scrollbar()
+                .p(metrics.px(16.))
+                .gap_3()
+                .child(
+                    self.card(&metrics)
+                        .px(metrics.px(16.))
+                        .py(metrics.px(12.))
+                        .child(
+                            h_flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_3()
+                                .child(energy_switch(self, &metrics, cx))
+                                .child(
+                                    h_flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(self.profile_online_badge(&metrics))
+                                        .child(
+                                            div()
+                                                .text_size(metrics.type_caption())
+                                                .text_color(self.theme.muted_foreground)
+                                                .child("考核浏览保持离线"),
+                                        ),
+                                ),
+                        ),
+                )
                 .child(crate::profiler_view::profiler_view(
                     &self.profiler,
                     self.map.as_ref(),

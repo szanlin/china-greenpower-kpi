@@ -153,7 +153,7 @@ pub fn profiler_view(
     let mut columns = h_flex().w_full().items_start().gap(metrics.px(16.));
     columns = columns.child(
         div()
-            .w(metrics.map_card_width())
+            .w(metrics.profile_map_width())
             .flex_none()
             .child(picker_card(map, model, theme, metrics, cx)),
     );
@@ -229,7 +229,7 @@ fn picker_card(
         let map_el = div()
             .id("profiler-map")
             .w_full()
-            .h(metrics.px(220.0_f32))
+            .h(metrics.profile_map_height())
             .rounded(metrics.radius())
             .overflow_hidden()
             .bg(province::map_palette::canvas_fill())

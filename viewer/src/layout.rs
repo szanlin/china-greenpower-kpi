@@ -21,6 +21,10 @@ pub const CONTROL_HEIGHT: f32 = 32.0;
 /// 地图信息图卡片（基准 px）。
 pub const MAP_CARD_WIDTH: f32 = 360.0;
 pub const MAP_CARD_MIN_WIDTH: f32 = 256.0;
+/// 评估页省份选点地图（基准 px）：无侧栏全宽布局，宽度约占内容区四成。
+pub const PROFILE_MAP_WIDTH: f32 = 560.0;
+pub const PROFILE_MAP_MIN_WIDTH: f32 = 380.0;
+pub const PROFILE_MAP_HEIGHT: f32 = 420.0;
 /// 右上指标核心区最小期望宽度（基准 px）。
 pub const CORE_MIN_WIDTH: f32 = 340.0;
 /// 正文居中栏最大宽度（基准 px）。
@@ -175,6 +179,19 @@ impl LayoutMetrics {
         let core_floor = CORE_MIN_WIDTH * self.scale;
         let cap = (available - core_floor - gap).max(floor);
         px(preferred.min(cap))
+    }
+
+    /// 评估页选点地图宽度：无侧栏，按整窗可用宽度收缩，下限兜底。
+    pub fn profile_map_width(&self) -> Pixels {
+        let available = self.viewport_width - 2.0 * CONTENT_PADDING * self.scale;
+        let preferred = PROFILE_MAP_WIDTH * self.scale;
+        let floor = PROFILE_MAP_MIN_WIDTH * self.scale;
+        px(preferred.min(available.max(floor)))
+    }
+
+    /// 评估页选点地图高度。
+    pub fn profile_map_height(&self) -> Pixels {
+        self.px(PROFILE_MAP_HEIGHT)
     }
 
     pub fn settings_top(&self) -> Pixels {
